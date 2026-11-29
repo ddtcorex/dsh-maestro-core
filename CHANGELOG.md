@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1] - 2026-11-29
+
+### Changed
+
+- The client platform follows DSH 0.2.3-alpha.3: `react` and `react-dom` are `^19.3.1`, `@types/react` and `@types/react-dom` are `~19.3`, and the `@deepseek-ai/dsh-client-connection` and `@deepseek-ai/dsh-client-ui-slots` devDependencies are `0.2.3-alpha.3`, so the typecheck runs against the slot and connection API the host serves. The browser bundle is unchanged: `react` stays external and resolves from the host's module table, which now ships React 19.3.
+- `tests/react-platform.spec.ts` pins the platform: a runtime package back on major 18, or a type package that drifts from the runtime package it describes, fails the suite.
+
 ## [0.16.0] - 2026-11-26
 
 ### Added
