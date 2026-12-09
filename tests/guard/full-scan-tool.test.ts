@@ -9,7 +9,7 @@ import { join } from 'node:path'
 // guard's OWN checkout and reported that repo's blacklist hits instead. The old
 // test could not see it: it passed `/tmp`, which never holds the script, and then
 // asserted only `ok === true`. Here the fixture IS the requested root, and the
-// scan must speak about that fixture — never about the checkout running it.
+// scan must speak about that fixture, never about the checkout running it.
 
 const REGISTER = (mod: any, config: any = {}) => {
   const regs: any[] = []
@@ -28,6 +28,11 @@ describe('maestro_full_scan tool', () => {
   it('registers tool', async () => {
     const mod = await import('../../src/host/guard/full-scan-tool.js')
     expect(REGISTER(mod).name).toBe('maestro_full_scan')
+  })
+
+  it('names the rule table gate in the tool description', async () => {
+    const mod = await import('../../src/host/guard/full-scan-tool.js')
+    expect(REGISTER(mod).description).toContain('rule table')
   })
 
   it('scans the requested root, not the process cwd', async () => {
