@@ -355,3 +355,5 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 - Spec: `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md` (Maestro Harness workspace)
 - Skill: `skills/dsh-safe-restart/` (guarded `restart-dsh-web.sh` with `dry_boot_and_verify()` and `--auto`, ephemeral `DSH_HOME`, `ss -tlnp` pid resolution)
 - Client bundling: `dsh-maestro-mobile` (`scripts/build-client.mjs` pattern, `window.__ModuleLoader__.load`)
+
+- **Auto merge exception:** a merge may proceed without a per merge approval only when the verification loop CLI's `decide` returned `merge` for the current HEAD, with effective mode full, an owner grant for the diff's change class in this repo, every floor passed and CI green. Tags, publishes, releases and merges that deploy to production stay human approved. Every auto merge is recorded in the loop's review queue.
