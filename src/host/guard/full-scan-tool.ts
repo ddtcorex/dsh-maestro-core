@@ -29,7 +29,7 @@ function resolveScript(root:string): string {
 export function apply(ctx: Context, config:{rootPath?:string}={}) {
   ctx.effect(()=> ctx.tools.register(defineTool({
     name:'maestro_full_scan',
-    description:'Run full enforce-rules scan (blacklist + protection + publish gate) and return report. No approval needed; read-only.',
+    description:'Run full enforce-rules scan (rule table + blacklist + protection + publish gate) and return report. No approval needed; read-only.',
     parameters:{ rootPath:{type:'string', description:'workspace root override'} },
     output:{ schema:{type:'object', additionalProperties:true, properties:{ok:{type:'boolean', required:true}, report:{type:'string', required:true}, code:{type:'number', required:true}}}, render:(_a:any,v:any)=>[{type:'text', text: v.report.slice(0,4000)}] },
     async execute(args:any, exec:unknown) {
