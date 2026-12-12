@@ -222,3 +222,41 @@ describe('self-kill guard: only the dsh host is protected, kill-family is otherw
       .toEqual({ kind: 'allow' })
   })
 })
+
+describe('self-kill guard: read-only commands that name the host are allowed', () => {
+  const live = [848894]
+
+  it('allows systemctl show whose property list names an action word', () => {
+    expect(isSelfKillCommand('systemctl --user show -p MainPID -p Restart -p ExecStart --value dsh-web-supervisor', live)).toBe(false)
+    expect(isSelfKillCommand('systemctl --user is-active dsh-web-supervisor 2>&1; systemctl --user show -p MainPID -p Restart -p ExecStart --value dsh-web-supervisor 2>&1 | head -10', live)).toBe(false)
+    expect(isSelfKillCommand('systemctl --user show --property Restart dsh-web', live)).toBe(false)
+    expect(isSelfKillCommand('systemctl --user show --property=Restart dsh-web', live)).toBe(false)
+    expect(isSelfKillCommand('systemctl --user show dsh-web.service -p Id,MainPID,KillMode,ActiveState', live)).toBe(false)
+  })
+
+  it('allows reading the restart helper without running it', () => {
+    expect(isSelfKillCommand('wc -l /opt/acme/skills/dsh-safe-restart/scripts/restart-dsh-web.sh', live)).toBe(false)
+    expect(isSelfKillCommand("grep -nE 'kill|stop|systemctl' /opt/acme/scripts/restart-dsh-web.sh", live)).toBe(false)
+    expect(isSelfKillCommand('sed -n 1,40p /opt/acme/scripts/restart-dsh-web.sh', live)).toBe(false)
+    expect(isSelfKillCommand('cat /opt/acme/scripts/restart-dsh-web.sh | head', live)).toBe(false)
+  })
+
+  it('keeps denying a systemctl action on the host around property options', () => {
+    expect(isSelfKillCommand('systemctl --user -p Restart restart dsh-web', live)).toBe(true)
+    expect(isSelfKillCommand('systemctl --user --no-block restart dsh-web', live)).toBe(true)
+    expect(isSelfKillCommand('systemctl --user show -p Restart dsh-web && systemctl --user stop dsh-web', live)).toBe(true)
+    expect(isSelfKillCommand('xargs systemctl --user restart dsh-web < /dev/null', live)).toBe(true)
+  })
+
+  it('keeps denying every way of running the restart helper', () => {
+    expect(isSelfKillCommand('bash /opt/acme/scripts/restart-dsh-web.sh --check-supervisor', live)).toBe(true)
+    expect(isSelfKillCommand('/opt/acme/scripts/restart-dsh-web.sh --dry-run', live)).toBe(true)
+    expect(isSelfKillCommand('sh ./restart-dsh-web.sh', live)).toBe(true)
+    expect(isSelfKillCommand('source /opt/acme/scripts/restart-dsh-web.sh', live)).toBe(true)
+    expect(isSelfKillCommand('. /opt/acme/scripts/restart-dsh-web.sh', live)).toBe(true)
+    expect(isSelfKillCommand('bash -c "bash /opt/acme/scripts/restart-dsh-web.sh --confirm"', live)).toBe(true)
+    expect(isSelfKillCommand('setsid nohup bash /opt/acme/scripts/restart-dsh-web.sh --confirm &', live)).toBe(true)
+    expect(isSelfKillCommand('cd /opt/acme/scripts && ./restart-dsh-web.sh --confirm', live)).toBe(true)
+    expect(isSelfKillCommand('eval bash restart-dsh-web.sh', live)).toBe(true)
+  })
+})

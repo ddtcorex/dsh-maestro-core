@@ -13,7 +13,7 @@
  */
 
 import { createRequire } from 'node:module'
-import { parseCommand, unwrapSegments, type Segment } from './guard/parse.js'
+import { EXEC_WRAPPERS, parseCommand, unwrapSegments, type Segment } from './guard/parse.js'
 
 const require = createRequire(import.meta.url)
 
@@ -23,7 +23,39 @@ const require = createRequire(import.meta.url)
 // against the executed command surface with quoted/heredoc spans stripped, so
 // text that merely MENTIONS these words (echo/printf/script bodies) is data,
 // not argv.
-const SELF_KILL_RE = /(systemctl\s+--?user\s+.*(restart|stop|start).*dsh-web|pkill\s+.*dsh|killall\s+.*dsh|ss\s+.*3080.*kill|restart-dsh-web)/i
+const SELF_KILL_RE = /(pkill\s+.*dsh|killall\s+.*dsh|ss\s+.*3080.*kill)/i
+
+/**
+ * The raw shapes the segment reading below decides for parsed input: a
+ * `systemctl` action on a dsh unit and the restart helper. Matched raw only
+ * where that reading is unavailable (unparsed input, opaque verbs), because the
+ * raw text cannot tell `show -p Restart` or `wc -l restart-dsh-web.sh` from a
+ * restart.
+ */
+const RAW_RESTART_RE = /(systemctl\s+.*(restart|stop|start).*dsh-web|restart-dsh-web)/i
+
+/** The guarded restart helper, as a program path or bare name. */
+const RESTART_HELPER = /(^|\/)restart-dsh-web(\.sh)?$/
+
+/** Verbs that run the script file named by their first operand. */
+const SCRIPT_RUNNERS = new Set(['ash', 'bash', 'dash', 'ksh', 'sh', 'zsh', 'source', '.'])
+
+/**
+ * Verbs that run their arguments as a command the parser does not unwrap
+ * (`setsid nohup bash restart-dsh-web.sh` stays one `setsid` segment), so the
+ * raw reading decides them.
+ */
+const OPAQUE_RUNNERS = new Set(['eval', 'exec', 'xargs', ...EXEC_WRAPPERS])
+
+/**
+ * `systemctl` options whose value is the next token. That value is data (a
+ * property, unit type or host name), so `show -p Restart` names no action.
+ */
+const SYSTEMCTL_VALUE_OPTIONS = new Set([
+  '-p', '--property', '-t', '--type', '-s', '--signal', '-H', '--host', '-M', '--machine',
+  '-n', '--lines', '-o', '--output', '--state', '--kill-whom', '--kill-value', '--root',
+  '--image', '--job-mode', '--what', '--timestamp', '--preset-mode', '--message', '--when',
+])
 
 /** Verbs whose whole job is ending a process (their target is what matters). */
 const KILL_FAMILY = new Set(['kill', 'pkill', 'killall'])
@@ -177,17 +209,42 @@ export function isSelfKillCommand(cmd: string, livePids: number[]): boolean {
   const segs = segmentsOf(cmd)
   if (segs === undefined) {
     // Input the parser refused cannot be proven safe, so it keeps the
-    // conservative reading: a kill-family word next to the host's name.
-    return KILL_FAMILY_RAW.test(stripped) && DSH_TARGET.test(stripped)
+    // conservative reading: a kill-family word next to the host's name, a
+    // systemctl action on a dsh unit, or the restart helper anywhere.
+    return (KILL_FAMILY_RAW.test(stripped) && DSH_TARGET.test(stripped)) || RAW_RESTART_RE.test(stripped)
   }
   for (const seg of segs) {
     const verb = commandVerb(seg.verb)
     const argv = seg.argv.slice(1)
+    if (runsRestartHelper(verb, argv)) return true
+    if (verb !== undefined && OPAQUE_RUNNERS.has(verb) && RAW_RESTART_RE.test(stripDataSpans(seg.raw))) return true
     if (!argv.some((token) => DSH_TARGET.test(token))) continue
     if (verb !== undefined && KILL_FAMILY.has(verb)) return true
-    if (verb === 'systemctl' && argv.some((token) => SYSTEMCTL_ACTIONS.has(token.toLowerCase()))) return true
+    if (verb === 'systemctl' && systemctlActions(argv).some((token) => SYSTEMCTL_ACTIONS.has(token.toLowerCase()))) return true
   }
   return false
+}
+
+/** Whether a segment runs the restart helper: as its program, or as the script a shell or `source` runs. */
+function runsRestartHelper(verb: string | undefined, argv: string[]): boolean {
+  if (verb === undefined) return false
+  if (RESTART_HELPER.test(verb)) return true
+  if (!SCRIPT_RUNNERS.has(verb)) return false
+  const script = argv.find((token) => !token.startsWith('-'))
+  return script !== undefined && RESTART_HELPER.test(script)
+}
+
+/** The systemctl tokens that can be its action: every token except the value of a value-taking option. */
+function systemctlActions(argv: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    if (SYSTEMCTL_VALUE_OPTIONS.has(argv[i])) {
+      i++
+      continue
+    }
+    out.push(argv[i])
+  }
+  return out
 }
 
 /** The segment's verb without its directory (`/bin/kill` → `kill`). */
