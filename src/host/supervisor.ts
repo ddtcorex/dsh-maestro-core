@@ -36,7 +36,7 @@ export interface SupervisorDeps {
   // while this resolves true is an intentional restart in progress, not a
   // crash — skip restartWeb entirely rather than racing it.
   isPlannedRestartActive?: () => boolean | Promise<boolean>
-  // 30s planned-restart marker (restart-guards.ts): single owner for restart
+  // Planned-restart marker (restart-guards.ts): single owner for restart
   // decisions. Injected for tests so tick/restartWeb can be verified without
   // touching the filesystem.
   writePlannedRestart?: (ttlMs?: number) => void
@@ -539,8 +539,9 @@ export class Supervisor {
       return
     }
 
-    // Single-owner 30s marker: planned restart in progress — suppress crash
-    // handling entirely for 30s (no writeReport/restart).
+    // A fresh planned-restart marker (TTL: the boot budget when written by
+    // restartWeb, 30s by default) suppresses crash handling entirely (no
+    // writeReport/restart).
     // Check both the new JSON marker (writePlannedRestart) and the legacy
     // isPlannedRestartActive (dsh-safe-web-update plain file) for compat.
     let suppressedByMarker = false
@@ -579,8 +580,8 @@ export class Supervisor {
     // 3s interval ≈ 9s→18s). Health-poller already suppresses fetch failed in
     // this window, but supervisor also doubles so a transient that escapes
     // health still needs longer to trigger. The early return above already
-    // suppresses fully for 30s; doubling remains for the legacy
-    // isPlannedRestartActive path and for any race where the marker was
+    // suppresses fully while the marker is fresh; doubling covers the legacy
+    // isPlannedRestartActive path and any race where the marker was
     // written between the early check and this line.
     try {
       if (this.getCheckPlannedRestart()()) downThreshold *= 2

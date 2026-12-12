@@ -17,8 +17,8 @@ import { MaestroSettingsTab } from './MaestroSettings.js'
 /**
  * The nav row keeps the shell's default gear. DSH 0.2.x paints a section row
  * through the settings.section.icon slot: the glyph sits inside a wrapping
- * span, so the 0.1.x marker + `::before` mask this plugin used to carry hid
- * nothing and painted a second glyph beside the gear. A custom row icon is a
+ * span, so a marker + `::before` mask hides
+ * nothing and paints a second glyph beside the gear. A custom row icon is a
  * slot registration, not a DOM rewrite, and no Maestro section asks for one.
  */
 

@@ -222,7 +222,7 @@ export interface FileStat { mtimeMs: number }
 
 /**
  * Whether the live plugin tree differs from the last boot. There is no
- * snapshot baseline anymore, so this always reports "changed" and the caller
+ * snapshot baseline, so this always reports "changed" and the caller
  * always runs the dry-boot gate. `pluginChanged: false` still skips the gate
  * explicitly; anything else boots the candidate first.
  */

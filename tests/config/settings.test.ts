@@ -55,9 +55,9 @@ describe('Task 3: Settings UI tabs', () => {
     expect(src).toContain('One pattern per row')
     // The writer persists the patterns array (rows commit the whole list).
     expect(src).toMatch(/cfgSet\('guardBlacklist',\s*\{\s*patterns/)
-    // The placeholders half of this editor was removed 2026-09-14: nothing read
-    // `guardBlacklist.placeholders` — not the guard runtime, not even
-    // check-public-blacklist.mjs, its sibling field's one consumer.
+    // This editor has no placeholders half: nothing reads
+    // `guardBlacklist.placeholders` (not the guard runtime, not even
+    // check-public-blacklist.mjs, its sibling field's one consumer).
     expect(src).not.toContain('placeholders')
     // The textarea is gone with the line-based editor; rows use ListEditor.
     expect(src).toContain('function ListEditor')

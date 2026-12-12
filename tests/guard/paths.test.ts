@@ -21,7 +21,7 @@ const TOKEN_NAME = 'NPM' + '_TOKEN'
 const DSH_DIR = '.' + 'dsh'
 
 /**
- * Task B4 — `paths.ts` is the real implementation (the thin shim is gone).
+ * `paths.ts` is the real implementation (the thin shim is gone).
  *
  * `defaultProtectedPaths` keeps the DSH-private auth file under the DSH home and
  * the tunnel credential directory under the USER home — joining the tunnel

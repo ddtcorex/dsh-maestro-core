@@ -39,15 +39,20 @@ function dshPeers(): Array<[string, string]> {
   )
 }
 
+function reasonsFor(range: string): string[] {
+  const reasons: string[] = []
+  if (/^\d/.test(range.trim())) reasons.push('exact pin')
+  if (!/<\s*0\.\d/.test(range)) reasons.push('missing ceiling')
+  else if (!/0\.3\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
+  const earlyFloor = /(?:>=|\^|~)?\s*0\.1\.\d/.test(range)
+  if (!earlyFloor) reasons.push('floor too late')
+  return reasons
+}
+
 function violations(): Violation[] {
   const found: Violation[] = []
   for (const [name, range] of dshPeers()) {
-    const reasons: string[] = []
-    if (/^\d/.test(range.trim())) reasons.push('exact pin')
-    if (!/<\s*0\.\d/.test(range)) reasons.push('missing ceiling')
-    else if (!/0\.3\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
-    const earlyFloor = /(?:>=|\^|~)?\s*0\.1\.\d/.test(range)
-    if (!earlyFloor) reasons.push('floor too late')
+    const reasons = reasonsFor(range)
     if (reasons.length > 0) found.push({ name, range, reasons })
   }
   return found
@@ -72,11 +77,11 @@ describe('dsh peer ranges', () => {
   })
 
   it('flags an exact pin (the 2026-09-23 incident)', () => {
-    expect(/^\d/.test('0.1.7-alpha.2')).toBe(true)
+    expect(reasonsFor('0.1.7-alpha.2')).toContain('exact pin')
   })
 
   it('flags a ceiling that lacks the -0 suffix', () => {
-    expect(/0\.3\.0-0/.test('^0.1.0-rc.6 || >=0.1.1-rc.0 <0.3.0')).toBe(false)
-    expect(/0\.3\.0-0/.test(NORMALIZED)).toBe(true)
+    expect(reasonsFor('^0.1.0-rc.6 || >=0.1.1-rc.0 <0.3.0')).toContain('ceiling lacks -0 suffix')
+    expect(reasonsFor(NORMALIZED)).toEqual([])
   })
 })

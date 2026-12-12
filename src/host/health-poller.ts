@@ -46,10 +46,9 @@ export interface PollHealthOpts {
   bootGraceMs?: number
 }
 
-// Specific parse/boot-failure markers only. Bare 'JSON'/'YAML' were removed
-// (2026-08-31): they matched any line whose payload merely *contained* those
-// substrings — e.g. a sync status JSON listing session.jsonl.zstd /
-// settings.json paths — turning a healthy 401 into a restart.
+// Specific parse/boot-failure markers only. Bare 'JSON'/'YAML' would match any
+// line whose payload merely *contained* those substrings, e.g. a sync status JSON
+// listing session.jsonl.zstd / settings.json paths, turning a healthy 401 into a restart.
 const ERROR_PATTERNS = [
   'ERR_MODULE_NOT_FOUND',
   'ERR_PNPM',
@@ -164,12 +163,10 @@ export function parseBootBoundaryMs(line: string): number | undefined {
 }
 
 export async function pollHealth(opts: PollHealthOpts = {}): Promise<HealthState> {
-  // 5s was too tight for a busy plugin-tree boot: a lone AbortError from a slow
-  // (but otherwise fine) response was indistinguishable from a real crash, and
-  // combined with a low down-threshold this caused a self-sustaining restart
-  // loop (see Supervisor.downThreshold). 12s gives boot room without masking
-  // a genuinely dead process for long. 20s (Option A 2026-09-03) tolerates
-  // high load (loadavg 12) stalls; configurable via domains.supervisor.pollTimeoutMs.
+  // 20s default: a busy plugin-tree boot or a high-load stall (loadavg 12) makes a
+  // healthy response slow, and a lone AbortError is indistinguishable from a real
+  // crash; with a low down-threshold that becomes a self-sustaining restart loop
+  // (see Supervisor.downThreshold). Configurable via domains.supervisor.pollTimeoutMs.
   // If opts.timeoutMs is not injected, read from supervisor config (maestro settings).
   let effectiveTimeout = opts.timeoutMs
   let bootGraceMs = opts.bootGraceMs

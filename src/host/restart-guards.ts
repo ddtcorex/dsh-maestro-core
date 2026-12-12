@@ -2,10 +2,9 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
 
-// Regression guard: PR #17 added a "kill stale pid holding :3080/:3000 before
-// restart" step (EADDRINUSE recovery), but the original `ss -tlnp` call had no
-// port filter — it matched every listening process on the host, so every
-// restart also killed unrelated services (redis, php-fpm, horizon, ssh, ...).
+// Kills the stale pid holding :3080/:3000 before a restart (EADDRINUSE recovery).
+// `ss -tlnp` without a port filter matches every listening process on the host,
+// so an unfiltered call would also kill unrelated services (redis, php-fpm, ssh, ...).
 // The dsh-web MainThread holds both 3080 and 3000 (see AGENTS.md Known Issues),
 // so filtering `ss` itself to those ports is both correct and sufficient.
 export function buildKillStalePortsCommand(ports: number[] = [3080]): string {
@@ -88,8 +87,8 @@ export function clearPlannedRestart(): void {
 }
 
 // Restart-request variant of planned-restart.json: carries the caller's
-// identity and intent so the dsh_web_restart tool (Task 3) and the daemon
-// (Task 4) can attribute a restart to the session that requested it. Reuses
+// identity and intent so the dsh_web_restart tool and the daemon
+// can attribute a restart to the session that requested it. Reuses
 // the same marker path — writePlannedRestart/checkPlannedRestart keep working
 // on {ts, ttl} only, while this adds callerSessionId + reason for later tasks.
 export interface RestartRequest { ts: number; ttl: number; callerSessionId?: string; reason?: string; oldPid?: number }

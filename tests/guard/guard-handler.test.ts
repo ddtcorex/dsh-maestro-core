@@ -129,7 +129,7 @@ describe('createGuardHandler', () => {
 })
 
 /**
- * Task B4 — the deleted `branch-scope` suite's end-to-end pair, ported to the
+ * The deleted `branch-scope` suite's end-to-end pair, ported to the
  * suite that owns handler integration. Real repositories: the session cwd repo
  * sits on `master`, the command's `cd` target on a feature branch.
  */

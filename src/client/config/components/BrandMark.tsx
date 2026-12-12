@@ -1,11 +1,9 @@
 /**
  * The Maestro M logo — canonical reference implementation.
  *
- * This file started as a copy of a settings dashboard that this plugin set no
- * longer installs. It is now the source of record: `AGENTS.md:394` points
- * here, and
- * the settings-nav mask in `index.tsx` plus the Settings card badge in
- * `MaestroSettings.tsx` both build from the constants declared below.
+ * This file is the source of record: the settings-nav mask in `index.tsx`
+ * plus the Settings card badge in `MaestroSettings.tsx` both build from the
+ * constants declared below.
  *
  * Every OTHER Maestro package still inlines its own copy of the path, and that
  * duplication is structural — do not "fix" it with a cross-plugin import:

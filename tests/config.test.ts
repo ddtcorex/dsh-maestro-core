@@ -6,12 +6,10 @@ import { join } from 'node:path'
 /**
  * `readSupervisorConfig()` reads the SHARED Maestro store
  * (`<dshHome>/dsh-maestro-config/settings.json`, owned by
- * `@ddtcorex/dsh-maestro-config-lib`). These tests used to seed
- * `<dshHome>/maestro/settings.json` — the path the retired 0.1.x store lib read
- * — so they passed while the package resolved a stale config-lib and the real
- * store was invisible (2026-09-14: same root cause as the empty Settings
- * panels; fixed by declaring `workspace:^0.2.0` and listing the sibling in the
- * workspace).
+ * `@ddtcorex/dsh-maestro-config-lib`). Seed
+ * `<dshHome>/dsh-maestro-config/settings.json`, never the retired 0.1.x
+ * `<dshHome>/maestro/settings.json`: seeding the old path passes while the
+ * package resolves a stale config-lib and the real store stays invisible.
  */
 describe('supervisor config', () => {
   let tmpHome: string

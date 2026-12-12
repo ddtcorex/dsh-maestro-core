@@ -6,7 +6,7 @@ import { defaultProtectedPaths, guardConfigPaths } from '../../src/host/guard/pa
 import { journalPath } from '../../src/host/guard/journal.js'
 
 /**
- * Task B4 — the path rules through `classify`, with every value under test
+ * The path rules through `classify`, with every value under test
  * derived from the `paths.ts` factories. No protected path is written literally:
  * the classifier is fed exactly what `config.ts` would hand it in production.
  *
@@ -65,9 +65,8 @@ describe('path rules', () => {
 })
 
 /**
- * Task C3 fix round 1 — `domains.guard.workingDirContainment` used to be inert:
- * the README documented it, but `classify` never read it and hardcoded the
- * temp/spill exemptions. These cases pin the wired contract: containment is ON
+ * `domains.guard.workingDirContainment` must be wired into `classify`, not
+ * hardcoded as the temp/spill exemptions. These cases pin the wired contract: containment is ON
  * unless `enabled` is explicitly false, and the runtime-spill exemption applies
  * only while `spillReads` is on (the OS temp exemption is unaffected).
  */
@@ -121,7 +120,7 @@ describe('workingDirContainment', () => {
 })
 
 /**
- * IMPORTANT 4 — the spec's `guard.tamper` deny tier covers "truncates/removes the
+ * The spec's `guard.tamper` deny tier covers "truncates/removes the
  * journal", but the tamper path set held only the settings file and the profile
  * patch, so `: > <journal>` and `rm <journal>` were allowed. The journal path (and
  * the retired legacy ticket file beside it) are now tamper paths, as is the
@@ -217,7 +216,7 @@ describe('guard.tamper is scoped to edits, never to mentions', () => {
 })
 
 /**
- * Fix wave after the scoped re-review — narrowing the deny tier to EDITS left a
+ * Narrowing the deny tier to EDITS left a
  * set of mutation SHAPES it no longer saw, because the mutation verb was not the
  * segment's own verb: it sat behind an exec wrapper (`nice`/`timeout`/`flock`/
  * `ssh`/`doas`/`xargs`/`eval`), inside the command `find -exec`/`-execdir`/`-ok`
@@ -300,7 +299,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
 
   it('reads a mutation word as a command only where a segment can run one', () => {
     // The descendant scan must not turn a mutation WORD in a data position into an
-    // edit: the first fix wave read every token of a non-mention segment, which
+    // edit: reading every token of a non-mention segment, which
     // denied `less -p rm <journal>` — a read the README promises falls through —
     // and a few semantically wrong but harmless shapes. Only the parser's own
     // "runs a trailing command" class (EXEC_WRAPPERS ∪ OPAQUE_VERBS) descends.

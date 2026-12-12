@@ -222,7 +222,6 @@ export default {
       const stop = journal.startDailyRotation()
       return () => stop()
     }, 'guard-journal-rotation')
-    // register on-demand full-scan tool (Task 4) alongside guard handler
     applyFullScan(ctx, {})
     // Read-only introspection of the journal the handler above writes: the
     // recent decisions plus the aggregate counters. Registered after the flush

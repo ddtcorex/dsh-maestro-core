@@ -386,10 +386,9 @@ function routeFromEvents(events: unknown): RecoveredRoute | undefined {
 /**
  * Route recovery through the handle seam (`open(id, 'read')` + `read(0)`).
  * A `read` handle never takes ownership, so this works while another handle
- * or process holds `write`. Replaces the removed `persistence.load(id)`
- * API (gone since DSH's handle-based persistence seam) — calling `load`
- * now resolves to `undefined` and every resumed agent would lose its
- * provider/model.
+ * or process holds `write`. Do not use `persistence.load(id)`: it no longer
+ * exists in DSH's handle-based persistence seam and resolves to `undefined`,
+ * so every resumed agent would lose its provider/model.
  */
 async function readRouteFromHandle(persistence: any, sid: unknown): Promise<RecoveredRoute | undefined> {
   const handle = await persistence?.open?.(sid, 'read')
@@ -1043,8 +1042,8 @@ function resolveSkillsDir(fromDir: string): string {
 
 function ensureSystemdKeepalive(ctx: any): void {
   // Best-effort: ensure dsh-web-keepalive.service exists and is enabled, and linger is on.
-  // This is the user-level auto-fix for the 11:42:58 crash where manager session 97
-  // Removed caused user manager to exit despite Linger, killing dsh-web.
+  // Keeps the user manager alive when its last login session is removed, which
+  // would otherwise stop it despite Linger and take dsh-web down with it.
   // Runs inside dsh web (as the current user) so systemctl --user bus is available when manager is alive.
   // Failures are swallowed — never throw from apply().
   try {
