@@ -18,7 +18,7 @@
  * `lib/` can be diffed against this one:
  *   node tests/tools/classify-corpus.mjs /tmp/old-build/lib/rules.js
  *
- * Reproducing the task B5 claim (publish-runner positional fix = exactly one
+ * Reproducing the publish-runner positional fix claim (exactly one
  * row changes, allow → pkg.publish/ask):
  *   pnpm build && node tests/tools/classify-corpus.mjs > /tmp/new.txt
  *   git stash && pnpm build && node tests/tools/classify-corpus.mjs > /tmp/old.txt

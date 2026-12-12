@@ -8,7 +8,7 @@ import {
   getCommandWorkingDir,
 } from '../../src/host/guard/parse.js'
 
-// Task B1: the guard stops matching regular expressions against the raw command
+// The guard stops matching regular expressions against the raw command
 // string and starts reading a parsed command surface instead. The parser is
 // deliberately shallow — segments, argv, and the few facts the rule layer needs
 // — but it must not inherit the holes of the string matchers it replaces, the
@@ -97,7 +97,7 @@ describe('git global options never hide the subcommand', () => {
   })
 })
 
-// Fix round 1 — finding 1: the value-taking table is a denylist, so an option it
+// The value-taking table is a denylist, so an option it
 // does not list is assumed valueless and the token after it is read as the
 // subcommand. `git --shallow-file /tmp/x push origin v1.2.3` therefore returned
 // `subcommand: '/tmp/x'` with `ambiguous: false` — the very `git -C` bypass,
@@ -269,7 +269,7 @@ describe('ambiguity is fail-closed', () => {
     expect(parseCommand('git push origin master', MAX_WRAP_DEPTH)[0].ambiguous).toBe(true)
     expect(parseCommand('git push origin master', MAX_WRAP_DEPTH - 1)[0].ambiguous).toBe(false)
   })
-  // Fix round 1 — finding 2: backtick substitution runs a command exactly like
+  // Backtick substitution runs a command exactly like
   // `$(...)`, but only `$` set the expandable flag, so `` echo `git -C /repo push
   // origin v1.2.3` `` was `ambiguous: false` with the real push invisible, and
   // `` cd `pwd` `` looked like a resolved cd target.
@@ -290,7 +290,7 @@ describe('ambiguity is fail-closed', () => {
   })
 })
 
-// Task B4: interpreting a command/args is the parser's job, not a path rule's.
+// Interpreting a command/args is the parser's job, not a path rule's.
 // The tool-argument extractors moved here from the deleted `sandbox.ts`; the
 // working-directory helper follows, because it reads `cd`/`git -C` out of the
 // command text — the same surface `parseCommand` reads.

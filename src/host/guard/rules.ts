@@ -271,8 +271,8 @@ function runsOwnCommand(verb: string | undefined): boolean {
  * `multiline-quoted` suite pinned as not-gated (`node -e "… git push origin
  * v1.0.0 …"` must stay quiet), and the guard never reads a script file's
  * contents either way — `python3 deploy.py` is equally opaque. Gating it would
- * require the guard to interpret the interpreter's language. Task B5 must pin
- * this residual as an explicit `allow` row in the golden corpus.
+ * require the guard to interpret the interpreter's language. The golden corpus
+ * pins this residual as an explicit `allow` row.
  */
 function rawSurface(seg: Segment): string {
   return runsOwnCommand(seg.verb) ? seg.raw : stripQuoted(seg.raw)

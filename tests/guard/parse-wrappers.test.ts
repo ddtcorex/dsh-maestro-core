@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseCommand, unwrapSegments, MAX_WRAP_DEPTH } from '../../src/host/guard/parse.js'
 
-// Task B2: the rule layer must never read `bash -c 'git push …'` as a bare
+// The rule layer must never read `bash -c 'git push …'` as a bare
 // `bash` again. `unwrapSegments` removes the wrappers that only change WHO runs
 // a command, replaces a wrapper segment with the script it runs, and marks every
 // form it cannot resolve ambiguous instead of guessing.
@@ -186,7 +186,7 @@ describe('heredocs', () => {
 })
 
 describe('here-strings', () => {
-  // Fix round 1 (C1). `<<<` is a here-string, not a heredoc: its argument is a
+  // `<<<` is a here-string, not a heredoc: its argument is a
   // single ordinary word. Queueing it as a heredoc delimiter made the body
   // reader eat every following line as a "body", so each command after it was
   // invisible to every downstream rule — a fail-open, not a false ask.
@@ -213,7 +213,7 @@ describe('here-strings', () => {
 })
 
 describe('exec-like wrappers', () => {
-  // Fix round 1 (I1). These verbs run a trailing command of their own, so the
+  // These verbs run a trailing command of their own, so the
   // verb the guard reads is not the verb that executes. None of them is
   // unwrapped, which leaves the real command invisible — so each of them must
   // come back ambiguous (the rule layer asks) instead of looking resolved.
@@ -241,7 +241,7 @@ describe('exec-like wrappers', () => {
       expect({ command, ambiguous: s.ambiguous }).toEqual({ command, ambiguous: false })
     }
   })
-  // Fix round 2 (Important). The exec-like class was NOT closed: these verbs run
+  // The exec-like class was NOT closed: these verbs run
   // a trailing command of their own exactly like `timeout`/`nice`, but were never
   // unwrapped and never marked, so the inner command was invisible to every rule.
   // One entry per verb, bare of long options so the assertion is about class
@@ -269,9 +269,8 @@ describe('exec-like wrappers', () => {
     // not just the first one.
     expect(got).toEqual(commands.map((command) => ({ command, ambiguous: true })))
   })
-  // The remaining siblings the finding names were already in the exec-like class
-  // after fix round 1; they must keep that behaviour.
-  it('keeps the round-1 exec-like verbs ambiguous', () => {
+  // These siblings are already in the exec-like class; they must stay there.
+  it('keeps the earlier exec-like verbs ambiguous', () => {
     const commands = [
       'nsenter -t 1234 git push origin main',
       'systemd-run --user git push origin main',
@@ -294,7 +293,7 @@ describe('exec-like wrappers', () => {
 })
 
 describe('query forms', () => {
-  // Fix round 1 (accuracy). `command -v ls` / `command -V ls` only report where
+  // `command -v ls` / `command -V ls` only report where
   // `ls` resolves to; they execute nothing. The guard has no "word that is not a
   // command" shape, so the reading is marked ambiguous rather than reported as a
   // resolved `ls` execution that never happens.

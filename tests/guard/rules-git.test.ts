@@ -151,7 +151,7 @@ describe('ambiguity escalation is scoped to a resolved verb', () => {
 })
 
 /**
- * Fix round 1 finding 1: the base commit ended its command branch with the
+ * The base commit ended its command branch with the
  * `isBlockedGitCommand` primitive, which caught `gh release create|publish` and
  * a branch-protection deletion and turned them into asks. Moving the rules onto
  * parsed segments dropped both to `allow` while the primitive's own assertions
@@ -172,7 +172,7 @@ describe('gh release and branch-protection deletion', () => {
     })
   })
   /**
-   * Fix round 2 finding 1: the shape gate moved onto the quote-stripped
+   * The shape gate moved onto the quote-stripped
    * surface, but the branch LOCATOR is a target lookup, not a shape match — a
    * quoted path (realistic: `{}`/`$VAR` are why people quote it) reduced the
    * segment to `gh api -X DELETE`, found no branch and allowed the deletion.
@@ -193,7 +193,7 @@ describe('gh release and branch-protection deletion', () => {
 })
 
 /**
- * Fix round 1 finding 2: an expansion between `git` and `push` (`git $GITS push
+ * An expansion between `git` and `push` (`git $GITS push
  * origin master`) marked the segment ambiguous, and the rule consulted only
  * `subcommand === 'push'` — so the segment, which still carries `push` in its
  * argv/refspecs, fell through to allow.
@@ -208,7 +208,7 @@ describe('an expansion between git and push', () => {
 })
 
 /**
- * Fix round 1 finding 3: `--all` / `--mirror` / `--tags` carry no refspec, so
+ * `--all` / `--mirror` / `--tags` carry no refspec, so
  * they resolved through the repo-branch fallback and were `allow` from a
  * feature-branch repo — even though `--all`/`--mirror` push every local branch
  * (including a protected one) and `--tags` pushes `refs/tags/*`.
@@ -224,7 +224,7 @@ describe('flag-target pushes', () => {
 })
 
 /**
- * Fix round 1 finding 4: `classifyPublish` accepted any argv word equal to
+ * `classifyPublish` accepted any argv word equal to
  * `publish`, so a script named publish (`npm run publish`) and the value of
  * `--filter` (`pnpm --filter publish test`) were read as a real publish.
  */
@@ -254,7 +254,7 @@ describe('a publish word that is not the publish verb', () => {
 })
 
 /**
- * Task B4 — cases the deleted suites pinned through the removed string matchers
+ * Cases the deleted suites pinned through the removed string matchers
  * (`isBlockedGitCommand`, `getCommandWorkingDir`, `resolveCurrentBranch`,
  * `checkSandbox`) are pinned here through `classify`, on parsed segments. This
  * block is the home for `branch-scope`, `unknown-working-dir`, `command-scope`
@@ -330,7 +330,7 @@ describe('release-tag pushes (deleted tag-protection suite)', () => {
 })
 
 /**
- * Fix round 1 finding 1: the deleted `multiline-quoted` suite pinned an OUTCOME
+ * The deleted `multiline-quoted` suite pinned an OUTCOME
  * invariant, not only a mechanism — quoted DATA that merely mentions protected
  * phrasings is never gated. Only the tokenizer half survived the deletion, and a
  * quoted body still fired the raw-shape matchers: `node -e "… git push origin

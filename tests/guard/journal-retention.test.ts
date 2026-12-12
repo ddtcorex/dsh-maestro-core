@@ -376,7 +376,7 @@ describe('journal counters and retention', () => {
 })
 
 /**
- * Task C3 fix round 1 — retention never ran: `rotate()` had no production
+ * Retention never ran: `rotate()` had no production
  * caller, so the live journal grew unbounded and `retainFiles`/`retainDays`
  * never took effect. `apply()` now rolls once at boot when the live file
  * predates today and schedules a daily roll, both under the same reversible

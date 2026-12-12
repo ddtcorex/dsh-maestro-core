@@ -6,7 +6,7 @@ import '@deepseek-ai/cordis'
  * type, deliberately not an import from `deepseek-harness` (the workspace
  * excludes it).
  *
- * `agent`, `callId` and `signal` were added in Task A4: the native approval
+ * `agent`, `callId` and `signal` are declared because the native approval
  * service needs the agent (routing + audit), the exact tool call id, and the
  * live cancellation signal.
  */

@@ -1,15 +1,15 @@
 /**
  * Guard settings view-model (schema v2).
  *
- * The guard runtime (`dsh-maestro-guard/src/host/`) owns the authoritative
+ * The guard runtime (`src/host/guard/`) owns the authoritative
  * schema (`GuardConfigV2`). This module mirrors it for DISPLAY ONLY so the
  * Settings tab can render the effective state of a stored `domains.guard`
  * document.
  *
  * Sync contract: `RULE_META` (ids, groups, default tiers) must match
- * `RULE_IDS` + `DEFAULT_TIERS` in `dsh-maestro-guard/src/host/rules.ts`, and
+ * `RULE_IDS` + `DEFAULT_TIERS` in `src/host/guard/rules.ts`, and
  * `effectiveGuardView` must match `mergeGuardConfig` + `DEFAULT_CONFIG` in
- * `dsh-maestro-guard/src/host/config.ts`. `tests/guard-view.spec.ts` pins the
+ * `src/host/guard/config.ts`. `tests/config/guard-view.spec.ts` pins the
  * parity against the sibling source; a guard-side rename breaks that test
  * instead of silently desyncing this tab.
  */

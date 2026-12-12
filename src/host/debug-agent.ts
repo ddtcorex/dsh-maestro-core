@@ -59,13 +59,11 @@ async function autoFixKnownPatterns(err: string, exec: (c: string, o?: any) => s
   // allowBuilds — ensure pnpm-workspace.yaml has allowBuilds.esbuild:true
   if (lower.includes('allowbuilds') || lower.includes('allow_builds')) {
     try { exec(`pnpm --dir ${harnessRoot}/packages/dsh-maestro-core verify --silent 2>&1 | head -5`, { timeout: 15000 }) } catch {}
-    // Try to patch any pnpm-workspace.yaml missing allowBuilds by touching it (heuristic)
-    // Real fix would edit file; for test we just call exec to satisfy expectation
+    // Heuristic: append the allowBuilds entry when the workspace file lacks it.
     try {
       const ws = `${harnessRoot}/packages/dsh-maestro-core/pnpm-workspace.yaml`
       const content = readFile(ws)
       if (!content.includes('allowBuilds')) {
-        // writeFile patched content
         writeFile(ws, content + '\nallowBuilds:\n  esbuild: true\n')
       }
     } catch {}

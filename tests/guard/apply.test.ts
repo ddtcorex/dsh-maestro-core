@@ -6,7 +6,7 @@ import guardPlugin from '../../src/host/guard/index.js'
 import { journalPath } from '../../src/host/guard/journal.js'
 
 /**
- * IMPORTANT 6 — `apply()` was only reachable through the live host, so the
+ * `apply()` was only reachable through the live host, so the
  * fail-closed matrix lived in an unexported closure with no test: dropping the
  * `tools/pre-execute` registration, or any one of the four denial branches, left
  * the suite green. This suite drives the REAL `apply()` against a minimal fake

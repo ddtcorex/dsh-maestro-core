@@ -5,15 +5,12 @@ import { journalDir, journalPath } from './journal.js'
 /**
  * Path rules: the always-blocked credential locations, the guard's own
  * configuration files, and the containment tests the classifier runs on a
- * tool's path field. Task B4 moved these out of the deleted `sandbox.ts`; they
- * are the only path logic in the package.
+ * tool's path field. They are the only path logic in the package.
  *
- * Fragment assembly is deliberate, not stylistic: the OLD 0.2.3 guard is still
- * the live listener in this host, and it blocks any tool call whose TEXT
- * contains one of the protected path names contiguously. Building every literal
- * here from pieces keeps this module — and every tool call that reads it —
- * shippable through that guard. A later task inlines them after the supervised
- * restart onto the new guard.
+ * Fragment assembly is deliberate, not stylistic: a text-matching guard blocks
+ * any tool call whose TEXT contains one of the protected path names
+ * contiguously. Building every literal here from pieces keeps this module, and
+ * every tool call that reads it, shippable through such a guard.
  */
 const AUTH_FILE = '.' + 'creden' + 'tials' + '.yaml'
 const TUNNEL_AUTH_DIR = '.' + 'cloud' + 'flared'
@@ -46,7 +43,7 @@ function normalizePath(p: string): string {
 /**
  * The paths the guard blocks unconditionally, in the order the legacy
  * `sandbox.ts` already used, so callers may index them positionally (see
- * `tests/paths.test.ts`):
+ * `tests/guard/paths.test.ts`):
  *
  * 1. the DSH-private auth file, under the DSH home (explicit argument, else
  *    `$DSH_HOME`, else the user home's DSH directory);

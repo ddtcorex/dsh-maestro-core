@@ -20,7 +20,7 @@ describe('decide', () => {
   })
 
   /**
-   * IMPORTANT 3 — the production call is `decide(verdict, cfg.rules)` and
+   * The production call is `decide(verdict, cfg.rules)` and
    * `cfg.rules` is the FULL default table, so an entry that merely echoes the
    * rule's built-in tier must not count as an override. Otherwise the
    * `--dry-run` → `journal` refinement never reaches production.
