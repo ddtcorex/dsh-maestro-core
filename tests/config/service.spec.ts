@@ -93,7 +93,7 @@ describe('maestroConfig service', () => {
     await mkdir(join(homeA, 'maestro'), { recursive: true })
     await writeFile(
       join(homeA, 'maestro', 'settings.json'),
-      JSON.stringify({ version: 1, domains: { supervisor: { autoResumeEnabled: true } } }),
+      JSON.stringify({ version: 1, domains: { supervisor: { intervalMs: 5000 } } }),
       { mode: 0o600 },
     )
 

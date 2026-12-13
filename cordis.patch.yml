@@ -4,14 +4,12 @@
 # unit are the supervisor's own runtime; the rows below are the modules that
 # load inside DSH web.
 #
-# The supervisor row auto-resumes interrupted sessions after a DSH web restart.
+# The supervisor row owns session-log health, restart tools and the tool guard.
 # The standalone daemon (systemd) handles crash detection and web restart.
 # Install with `dsh plugin --profile web add @ddtcorex/dsh-maestro-core`
 - insert:
     - id: maestro-supervisor
       name: '@ddtcorex/dsh-maestro-core'
-      config:
-        autoResumeWithin: 5
 
     # Guard rules, journal and approval prompts. The channel is declared by the
     # row only: guard exposes no rpc.handle today, it answers through the

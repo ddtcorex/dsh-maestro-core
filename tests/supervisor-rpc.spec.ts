@@ -45,19 +45,18 @@ function makeDeferredConnCtx() {
 }
 
 describe('supervisor RPC registration', () => {
-  it('defers both supervisor channels until connection is active', () => {
+  it('defers the session-health channel until connection is active', () => {
     const h = makeDeferredConnCtx()
     apply(h.ctx, {})
     const fiber = h.connectionFiber()
-    expect(fiber, 'a [connection] child fiber for the supervisor RPC channels').toBeDefined()
+    expect(fiber, 'a [connection] child fiber for the supervisor RPC channel').toBeDefined()
 
     h.arriveConnection()
     const channels = h.handle.mock.calls.map((c) => c[0])
-    expect(channels).toContain('/dsh-maestro-supervisor-session-health')
-    expect(channels).toContain('/dsh-maestro-supervisor-resume')
+    expect(channels).toEqual(['/dsh-maestro-supervisor-session-health'])
   })
 
-  it('registers both channels immediately on hosts without the child-fiber primitive', () => {
+  it('registers the channel immediately on hosts without the child-fiber primitive', () => {
     const handle = vi.fn(() => () => {})
     const ctx: any = {
       logger: { info: () => {}, warn: () => {} },
@@ -70,8 +69,6 @@ describe('supervisor RPC registration', () => {
     }
     apply(ctx, {})
     const channels = handle.mock.calls.map((c: any[]) => c[0])
-    expect(channels).toContain('/dsh-maestro-supervisor-session-health')
-    expect(channels).toContain('/dsh-maestro-supervisor-resume')
-    expect(channels.filter((c: string) => c === '/dsh-maestro-supervisor-resume')).toHaveLength(1)
+    expect(channels).toEqual(['/dsh-maestro-supervisor-session-health'])
   })
 })

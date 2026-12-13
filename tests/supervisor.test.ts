@@ -1,41 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { Supervisor, resumeViaRpc } from '../src/host/supervisor.js'
+import { Supervisor } from '../src/host/supervisor.js'
 
 describe('supervisor', () => {
-  it('posts a valid loopback RPC envelope and returns the resumed ids', async () => {
-    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
-      const request = JSON.parse(String(init.body))
-      return new Response(JSON.stringify({
-        type: 'server-response',
-        rpcId: request.rpcId,
-        result: { ok: true, value: { resumed: ['proj/session-a'] } },
-      }), { status: 200, headers: { 'content-type': 'application/json' } })
-    })
-
-    await expect(resumeViaRpc(['proj/session-a'], fetch)).resolves.toEqual({ resumed: ['proj/session-a'] })
-    expect(fetch).toHaveBeenCalledWith(
-      'http://127.0.0.1:3080/dsh-maestro-supervisor-resume/resume',
-      expect.objectContaining({ method: 'POST', headers: { 'content-type': 'application/json' } }),
-    )
-    expect(JSON.parse(String(fetch.mock.calls[0]![1].body))).toMatchObject({
-      type: 'client-request', method: 'resume', payload: { ids: ['proj/session-a'] },
-    })
-  })
-
-  it('reports a failed resume trigger instead of claiming auto-resume', async () => {
-    const notify = vi.fn(async () => {})
-    const s = new Supervisor({
-      pollHealth: async () => ({ up: true, httpCode: 200 }),
-      writeReport: vi.fn(async () => '/tmp/report.md'),
-      notify,
-      resumeSessions: async () => { throw new Error('loopback unavailable') },
-    })
-
-    await (s as any).attemptAutoResume(['proj/session-a'])
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('RESUME FAILED'))
-    expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('auto-resuming'))
-  })
-
   it('writes the restart outcome once the supervised boot is healthy', async () => {
     const writeOutcome = vi.fn()
     const s = new Supervisor({

@@ -15,7 +15,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
 import { execSync } from 'node:child_process'
-import { resolveSessionLogPath } from './resume.js'
+import { resolveSessionLogPath } from './session-log-file.js'
 
 /** Injectable seams for the preset readers/composers; every one is optional. */
 export interface PresetDeps {

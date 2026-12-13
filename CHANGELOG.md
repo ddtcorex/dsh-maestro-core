@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- Removed core session auto-resume and its boot scan in favour of `@deepseek-ai/dsh-session-auto-resume`. The supervisor settings keys `autoResumeEnabled`, `autoResumeWithin`, `resumeCoreToolPolicy` and `resumeAutoRepair` are ignored on read; stale store files still load. The `maestro_resume_tool_health` tool, the `/dsh-maestro-supervisor-resume` and `/dsh-maestro-supervisor-resume-tool-health` channels and the resume CLI command are gone. `maestro_repair_session_preset` remains the manual remedy for a resumed session that loses its preset tools.
+
 ### Changed
 
 - Admit DSH 0.3.x in the dsh peer ranges; type-check against 0.3.0-rc.1.

@@ -26,7 +26,7 @@ type SlotsApi = {
   inject(name: string, factory: () => unknown): void
   register(
     options: Record<string, unknown>,
-    render: (props: { configRpcCall: RpcCall; supervisorRpcCall: RpcCall }) => unknown,
+    render: (props: { configRpcCall: RpcCall }) => unknown,
   ): unknown
 }
 type RpcCall = (endpoint: string, payload?: unknown, signal?: AbortSignal) => Promise<unknown>
@@ -49,22 +49,10 @@ export function apply(ctx: ClientCtx): void {
     if (!connection?.rpc?.call) return Promise.reject(new Error('RPC not available'))
     return connection.rpc.call('/dsh-maestro-config', endpoint, payload, signal)
   }
-  // Supervisor's own loopback channel — used only to read the EFFECTIVE
-  // auto-resume state (`status`), so the toggle can render locked when an
-  // install-supplied Cordis config pins the value. Absent plugin → absent
-  // service → the caller falls back to the unlocked toggle.
-  const supervisorRpcCall: RpcCall = (endpoint, payload, signal) => {
-    const connection = ctx.get?.('connection') as
-      | { rpc: { call(ch: string, ep: string, p?: unknown, s?: AbortSignal): Promise<unknown> } }
-      | undefined
-    if (!connection?.rpc?.call) return Promise.reject(new Error('RPC not available'))
-    return connection.rpc.call('/dsh-maestro-supervisor-resume', endpoint, payload, signal)
-  }
-
   slots.inject('settings.section', () =>
     slots.register(
-      { name: 'settings.section', id: 'maestro', order: MAESTRO_SETTINGS_ORDER, label: () => 'Maestro', inject: () => ({ configRpcCall, supervisorRpcCall }) },
-      MaestroSettingsTab as unknown as (props: { configRpcCall: RpcCall; supervisorRpcCall: RpcCall }) => unknown,
+      { name: 'settings.section', id: 'maestro', order: MAESTRO_SETTINGS_ORDER, label: () => 'Maestro', inject: () => ({ configRpcCall }) },
+      MaestroSettingsTab as unknown as (props: { configRpcCall: RpcCall }) => unknown,
     ),
   )
 }

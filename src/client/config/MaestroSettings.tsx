@@ -356,14 +356,9 @@ function ListEditor({ values, placeholder, onCommit, ariaLabel, emptyHint }: { v
   )
 }
 
-export function MaestroSettingsTab({ configRpcCall, supervisorRpcCall }: { configRpcCall?: any; supervisorRpcCall?: any }) {
+export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
   const [guard, setGuard] = useState<any>({})
   const [patterns, setPatterns] = useState<string[]>([])
-  // Effective auto-resume state reported by the in-tree supervisor plugin
-  // (`/dsh-maestro-supervisor-resume` → `status`). null = supervisor not
-  // installed or not answering yet — the toggle then renders unlocked, which
-  // is the pre-existing behavior.
-  const [supervisorStatus, setSupervisorStatus] = useState<any>(null)
   const [supervisorCfg, setSupervisorCfg] = useState<any>({})
   const [activeTab, setActiveTab] = useState('guard')
   // Every save in this tab reports its failure here, and the render reads it
@@ -511,12 +506,6 @@ export function MaestroSettingsTab({ configRpcCall, supervisorRpcCall }: { confi
   const saveSupervisorCfg = async (patch: any) => {
     setError(null)
     setSupervisorCfg((prev: any) => ({ ...prev, ...patch }))
-    // Keep the effective-state view in step with an explicit write: without
-    // this the toggle would snap back to the plugin's last-reported value
-    // until the next status fetch.
-    if (typeof patch?.autoResumeEnabled === 'boolean') {
-      setSupervisorStatus((prev: any) => (prev ? { ...prev, autoResumeEnabled: patch.autoResumeEnabled } : prev))
-    }
     try {
       await cfgSet('supervisor', patch)
     } catch (e: any) {
@@ -535,27 +524,7 @@ export function MaestroSettingsTab({ configRpcCall, supervisorRpcCall }: { confi
         })
         .catch(() => {})
     }
-    // Ask the supervisor for the EFFECTIVE auto-resume state: `autoResumePinned`
-    // is true when an install-supplied Cordis `config:` block outranks this
-    // store, so the toggle must render locked rather than lie. Absent service
-    // (not installed) leaves the toggle interactive.
-    if (supervisorRpcCall) {
-      supervisorRpcCall('status', {})
-        .then((res: any) => setSupervisorStatus(unwrap(res)))
-        .catch(() => {})
-    }
   }, [])
-  // A pin means an install-supplied Cordis `config:` block outranks this store,
-  // so a write here would be shadowed. Only claimed when the supervisor
-  // actually answered — an absent/unresponsive service keeps the toggle live.
-  const autoResumePinned = supervisorStatus?.autoResumePinned === true
-  // When the plugin answers, its value is the EFFECTIVE one (store, env,
-  // supervisor file and defaults folded together). Showing the raw store value
-  // instead would render a fresh install's toggle as OFF while the documented
-  // default keeps auto-resume ON.
-  const autoResumeChecked = typeof supervisorStatus?.autoResumeEnabled === 'boolean'
-    ? supervisorStatus.autoResumeEnabled === true
-    : supervisorCfg.autoResumeEnabled === true
 
   // Nested tabs — unified pill bar with icons (maestro-design, matches dsh-maestro-jobs).
   // Blacklist has no pill of its own: it is an offline scan list, so it lives
@@ -717,19 +686,9 @@ export function MaestroSettingsTab({ configRpcCall, supervisorRpcCall }: { confi
     supervisor: h(
         'div',
         { style: { display: 'flex', flexDirection: 'column' } },
-        h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'Check interval and Down threshold belong to the standalone dsh-web-supervisor daemon (systemd). They have no effect on the in-tree auto-resume plugin below unless that daemon is installed and running.')),
+        h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'Check interval and Down threshold belong to the standalone dsh-web-supervisor daemon (systemd). Interrupted sessions are resumed by the upstream dsh-session-auto-resume bundle, not by this card.')),
         h(SettingRow as any, { title: 'Check interval', description: 'Milliseconds between supervisor checks. Default 5000.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.intervalMs ?? '', placeholder: '5000', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ intervalMs: v }) }, style: { width: 160 } as any }) }),
         h(SettingRow as any, { title: 'Down threshold', description: 'Consecutive failures before marking a session as down.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.downThreshold ?? '', placeholder: '3', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ downThreshold: v }) }, style: { width: 160 } as any }) }),
-        h(ToggleRow as any, {
-          title: 'Auto-resume sessions',
-          description: autoResumePinned
-            ? 'Locked: this install pins auto-resume through its Cordis plugin config, which outranks this store. Change it where the supervisor row is mounted, not here.'
-            : 'Automatically resume sessions interrupted by a DSH restart within the resume window. Shown as the supervisor reports it — plugin config, environment, and defaults folded together.',
-          // Effective value from the plugin, not the (possibly shadowed) store.
-          checked: autoResumeChecked,
-          onChange: (v: boolean) => saveSupervisorCfg({ autoResumeEnabled: v }),
-          disabled: autoResumePinned,
-        }),
       ),
   }
 
