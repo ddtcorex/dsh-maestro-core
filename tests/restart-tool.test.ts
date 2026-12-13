@@ -495,16 +495,16 @@ describe('dsh_web_restart_status', () => {
 })
 
 describe('dryBootFailureDetail', () => {
-  it('names the colliding port for an EADDRINUSE on the webhook port :3000', async () => {
+  it('names the colliding port for an EADDRINUSE on the raw webserver port :3082', async () => {
     const { dryBootFailureDetail } = await import('../src/host/restart-tool.js')
     const tail = [
       'node:internal/modules/esm/loader',
-      'Error: listen EADDRINUSE: address already in use :::3000',
+      'Error: listen EADDRINUSE: address already in use :::3082',
       '    at Server.setupListenHandle [as _listen] (node:net:...:1)',
     ].join('\n')
     const detail = dryBootFailureDetail(tail, 1)
     expect(detail).toMatch(/EADDRINUSE/)
-    expect(detail).toContain('port 3000')
+    expect(detail).toContain('port 3082')
     expect(detail).toMatch(/already in use/)
   })
 

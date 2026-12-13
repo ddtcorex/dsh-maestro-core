@@ -37,7 +37,7 @@ Usage: restart-dsh-web.sh [--repo <deepseek-harness>] [--log <path>] [--confirm|
        restart-dsh-web.sh --check-supervisor
        restart-dsh-web.sh --reload-supervisor
 
-Safely hand over the DSH Web process that owns ports 3000, 3080, 3081 and 3082.
+Safely hand over the DSH Web process that owns ports 3080, 3081 and 3082.
 
 Options:
   --repo <path>        DeepSeek Harness checkout (or set DSH_REPO). Only needed for a
@@ -243,8 +243,8 @@ for command in ss ps grep sort; do
   command -v "$command" >/dev/null 2>&1 || fail "required command is unavailable: $command"
 done
 
-listener_pids="$({ ss -tlnp 2>/dev/null || true; } | grep -E ':(3000|3080|3081|3082)([[:space:]]|$)' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)"
-[[ -n "$listener_pids" ]] || fail 'no listeners found on ports 3000 (unbound) / 3080 (PIN proxy) / 3081 (public proxy) / 3082 (raw webserver)'
+listener_pids="$({ ss -tlnp 2>/dev/null || true; } | grep -E ':(3080|3081|3082)([[:space:]]|$)' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)"
+[[ -n "$listener_pids" ]] || fail 'no listeners found on ports 3080 (PIN proxy) / 3081 (public proxy) / 3082 (raw webserver)'
 
 resolve_tree() {
   local current="$1"
@@ -274,7 +274,7 @@ tree_pids="$(for pid in $listener_pids; do resolve_tree "$pid"; done | sort -u)"
 
 # dsh-web.service has Restart=always: a raw `kill -TERM` on its MainPID looks
 # like a crash to systemd, which immediately relaunches it -- racing this
-# script's own relaunch for ports 3000/3080 (observed live 2026-08-28: restart
+# script's own relaunch for its ports (observed live 2026-08-28: restart
 # counter climbed past 20 before either side won). When systemd owns it,
 # defer the whole stop/start to systemctl instead of managing PIDs directly.
 systemd_managed=false
@@ -390,7 +390,7 @@ else
   fi
 fi
 
-for port in 3000 3080 3081 3082; do
+for port in 3080 3081 3082; do
   if ss -tln 2>/dev/null | grep -q ":$port "; then
     fail "port $port remains held; refusing to double-boot"
   fi

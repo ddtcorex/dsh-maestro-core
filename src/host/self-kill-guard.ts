@@ -98,11 +98,12 @@ export function stripDataSpans(cmd: string): string {
 }
 
 /**
- * The dsh web MainThread owns both ports (3000 = gitlab-webhook, 3080 = web).
+ * The dsh web ports: 3080 (PIN proxy), 3081 (public proxy), 3082 (raw webserver).
  * Only listeners on these ports can be dsh web; every other listening process
- * on the host (mysql, sshd, nginx, redis, ...) is explicitly NOT protected.
+ * on the host (mysql, sshd, nginx, redis, a dev server on :3000, ...) is
+ * explicitly NOT protected.
  */
-export const DSH_WEB_PORTS = [3000, 3080]
+export const DSH_WEB_PORTS = [3080, 3081, 3082]
 
 export type TreeBoundaryKind = 'none' | 'launcher' | 'service-manager'
 
@@ -269,7 +270,7 @@ function segmentsOf(cmd: string): Segment[] | undefined {
 
 /**
  * Live pids of the dsh web OWN forest: pids owning the dsh-web ports
- * (3000/3080) plus their ancestor chain up to the pnpm/systemd boundary and
+ * (3080/3081/3082) plus their ancestor chain up to the pnpm/systemd boundary and
  * the owned subtree. A kill of an unrelated listener (mysql/sshd/nginx) is
  * therefore allowed — before this scoping the guard denied `kill <pid>` of ANY
  * pid holding a listening socket as a "restart dsh web".
