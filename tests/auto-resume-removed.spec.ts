@@ -85,6 +85,26 @@ describe('auto-resume removed from the core plugin', () => {
     expect(followup).not.toHaveBeenCalled()
   })
 
+  it('keeps the canonical docs free of the removed feature', () => {
+    const removed = [
+      '/dsh-maestro-supervisor-resume',
+      'runAutoResume',
+      'resumeInterrupted',
+      'findInterrupted',
+      'findDanglingOpenTurns',
+      'autoResumeEnabled',
+      'autoResumeWithin',
+      'resumeCoreToolPolicy',
+      'resumeAutoRepair',
+    ]
+    for (const file of ['AGENTS.md', 'CONTRIBUTING.md', 'README.md']) {
+      const text = readSrc(`../${file}`)
+      for (const token of removed) {
+        expect(text, `${file} must not instruct readers to use ${token}`).not.toContain(token)
+      }
+    }
+  })
+
   it('loads a settings file carrying stale supervisor keys with no effective config for them', async () => {
     const settingsDir = join(home, 'dsh-maestro-config')
     mkdirSync(settingsDir, { recursive: true })
