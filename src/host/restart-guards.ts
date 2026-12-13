@@ -2,11 +2,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
 
-// Kills the stale pid holding :3080/:3000 before a restart (EADDRINUSE recovery).
+// Kills the stale pid holding :3080 before a restart (EADDRINUSE recovery).
 // `ss -tlnp` without a port filter matches every listening process on the host,
 // so an unfiltered call would also kill unrelated services (redis, php-fpm, ssh, ...).
-// The dsh-web MainThread holds both 3080 and 3000 (see AGENTS.md Known Issues),
-// so filtering `ss` itself to those ports is both correct and sufficient.
+// Filtering `ss` itself to the dsh-web port is both correct and sufficient.
 export function buildKillStalePortsCommand(ports: number[] = [3080]): string {
   const filter = ports.map(p => `sport = :${p}`).join(' or ')
   return `pids=$(ss -tlnp '( ${filter} )' 2>/dev/null | sed -n 's/.*pid=\\([0-9]*\\).*/\\1/p' | sort -u); if [ -n "$pids" ]; then echo "[supervisor] killing stale pids $pids"; kill $pids 2>/dev/null || true; sleep 2; fi`

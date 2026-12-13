@@ -1,21 +1,10 @@
 import { load, set } from './index.js'
 
 // ---------------------------------------------------------------------------
-// flat-key adapter map (live: remote/review/supervisor read through readFlat)
+// flat-key adapter map (live: remote and supervisor read through readFlat)
 // ---------------------------------------------------------------------------
 
 export const DOMAIN_KEY_MAP: Record<string, string> = {
-  gitlabBaseUrl: 'gitlab.baseUrl',
-  gitlabToken: 'gitlab.token',
-  botUsername: 'gitlab.botUsername',
-  webhookSecret: 'gitlab.webhookSecret',
-  webhookPort: 'gitlab.webhookPort',
-  projectMappings: 'gitlab.projectMappings',
-  autoRereviewOnPush: 'gitlab.autoRereviewOnPush',
-  autoReviewOnAssign: 'gitlab.autoReviewOnAssign',
-  reviewModel: 'review.model',
-  agentTimeoutMs: 'review.agentTimeoutMs',
-  reviewSessionRetentionDays: 'review.sessionRetentionDays',
   tunnelHostname: 'tunnel.hostname',
   tunnelCredentialsFile: 'tunnel.credentialsFile',
   tunnelId: 'tunnel.id',
@@ -30,7 +19,6 @@ export const DOMAIN_KEY_MAP: Record<string, string> = {
   pinSessionTtlHours: 'tunnel.pinSessionTtlHours',
   telegramBotToken: 'notifier.telegram.botToken',
   telegramChatId: 'notifier.telegram.chatId',
-  telegramReviewNotifications: 'notifier.policy.reviewNotifications',
 }
 
 /** Machine runtime state — never settings; owning adapters persist these in their own sidecar. */

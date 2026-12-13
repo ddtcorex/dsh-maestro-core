@@ -24,7 +24,7 @@ describe('health-poller', () => {
   })
 
   it('reports degraded (not down) when curl fails but the port is still listening', async () => {
-    // A busy-but-alive process (e.g. heavy webhook-triggered review work
+    // A busy-but-alive process (e.g. a long agent turn
     // blocking dsh-web's own event loop) times out the same HTTP fetch a
     // real crash would — but a real crash always frees the port. `psAlive`
     // is the cheaper, non-contended corroboration that decides which one

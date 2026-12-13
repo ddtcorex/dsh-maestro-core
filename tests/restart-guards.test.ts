@@ -172,14 +172,14 @@ describe('restart-dsh-web.sh pre-flight', () => {
 describe('restart-dsh-web.sh port topology (local-pin-gate)', () => {
   const script = readFileSync(restartScriptPath, 'utf8')
 
-  it('detects the dsh-web process on the new topology ports 3080/3081/3082 too', () => {
-    expect(script).toContain("':(3000|3080|3081|3082)(")
-    expect(script).not.toContain("':(3000|3080)(")
+  it('detects the dsh-web process on 3080/3081/3082 and never on the retired :3000', () => {
+    expect(script).toContain("':(3080|3081|3082)(")
+    expect(script).not.toMatch(/\b3000\b/)
   })
 
   it('checks all topology ports are free before the fresh boot', () => {
     const loop = /for port in [^\n]+/m.exec(script)?.[0] ?? ''
-    expect(loop).toContain('3000')
+    expect(loop).not.toContain('3000')
     expect(loop).toContain('3080')
     expect(loop).toContain('3081')
     expect(loop).toContain('3082')

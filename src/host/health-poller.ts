@@ -311,7 +311,7 @@ export async function pollHealth(opts: PollHealthOpts = {}): Promise<HealthState
     }
     // Corroborate with a cheap port-liveness check before declaring a crash.
     // The HTTP fetch shares dsh-web's own event loop, so a busy-but-alive
-    // process (e.g. heavy GitLab-webhook-triggered review work) times out
+    // process (e.g. a long agent turn) times out
     // the same way a genuinely dead one does — but a real crash always frees
     // the port, while `ss` does not depend on the contended event loop to
     // answer. Downgrade to DEGRADED (still visible, still escalates after

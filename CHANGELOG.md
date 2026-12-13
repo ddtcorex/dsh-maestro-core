@@ -10,6 +10,10 @@
 
 - Admit DSH 0.3.x in the dsh peer ranges; type-check against 0.3.0-rc.1.
 
+### Removed
+
+- The flat-key map no longer carries the keys of the retired GitLab review service (`gitlab*`, `botUsername`, `webhookSecret`, `webhookPort`, `projectMappings`, `autoRereviewOnPush`, `autoReviewOnAssign`, `reviewModel`, `agentTimeoutMs`, `reviewSessionRetentionDays`, `telegramReviewNotifications`). Stored `gitlab` and `review` domains still load; nothing reads them through the flat view.
+
 ## [0.16.1] - 2026-11-29
 
 ### Changed

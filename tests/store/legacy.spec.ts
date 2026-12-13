@@ -13,46 +13,43 @@ beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'cfgadap-')); reset
 afterEach(async () => { await rm(home, { recursive: true, force: true }) })
 
 describe('single-source key map', () => {
-  it('covers the full MaestroUserConfig surface minus runtime keys', () => {
+  it('covers the live MaestroUserConfig surface minus runtime keys', () => {
     for (const k of [
-      'gitlabBaseUrl', 'gitlabToken', 'botUsername', 'webhookSecret', 'webhookPort',
-      'projectMappings', 'autoRereviewOnPush', 'autoReviewOnAssign', 'reviewModel', 'agentTimeoutMs',
-      'reviewSessionRetentionDays', 'tunnelMode', 'quickTarget', 'tunnelId',
+      'tunnelMode', 'quickTarget', 'tunnelId',
       'tunnelCredentialsFile', 'tunnelHostname', 'proxyPort', 'proxyHost',
       'lanPinEnabled', 'lanPort', 'lanHost', 'pinSessionTtlHours', 'telegramBotToken', 'telegramChatId',
-      'telegramReviewNotifications',
     ]) expect(DOMAIN_KEY_MAP[k], k).toBeTruthy()
     expect(RUNTIME_KEYS).toEqual(['lastTunnelRunning'])
     expect(DOMAIN_KEY_MAP.lastTunnelRunning).toBeUndefined()
+  })
+
+  it('maps no key of the retired GitLab review service', () => {
+    const retired = Object.entries(DOMAIN_KEY_MAP)
+      .filter(([, dotted]) => /^(gitlab|review)\./.test(dotted) || dotted === 'notifier.policy.reviewNotifications')
+    expect(retired).toEqual([])
   })
 })
 
 describe('splitLegacyPatch / writeLegacyPatch / readFlat round-trip', () => {
   it('routes each key to its owning domain and reads back flat', async () => {
     await writeLegacyPatch({
-      gitlabBaseUrl: 'https://g',
-      gitlabToken: 'tok',
-      reviewModel: { provider: 'openai', model: 'gpt-x' },
       tunnelHostname: 'h.example.com',
       lanPort: 3080,
       lanHost: '0.0.0.0',
       telegramChatId: '42',
-      webhookPort: 3000,
+      telegramBotToken: 'b',
     }, { dshHome: home })
     const flat = await readFlat({ dshHome: home })
-    expect(flat.gitlabBaseUrl).toBe('https://g')
-    expect(flat.gitlabToken).toBe('tok')
-    expect(flat.reviewModel).toEqual({ provider: 'openai', model: 'gpt-x' })
     expect(flat.tunnelHostname).toBe('h.example.com')
     expect(flat.lanPort).toBe(3080)
     expect(flat.lanHost).toBe('0.0.0.0')
     expect(flat.telegramChatId).toBe('42')
-    expect(flat.webhookPort).toBe(3000)
+    expect(flat.telegramBotToken).toBe('b')
   })
 
   it('splitLegacyPatch groups by domain without writing', () => {
-    const groups = splitLegacyPatch({ gitlabToken: 'a', tunnelMode: 'named' })
-    expect(groups).toContainEqual({ domain: 'gitlab', patch: { token: 'a' } })
+    const groups = splitLegacyPatch({ telegramChatId: 'a', tunnelMode: 'named' })
+    expect(groups).toContainEqual({ domain: 'notifier', patch: { telegram: { chatId: 'a' } } })
     expect(groups).toContainEqual({ domain: 'tunnel', patch: { mode: 'named' } })
   })
 

@@ -119,9 +119,9 @@ describe('makePreExecuteGuard', () => {
     expect(await guard({ name: 'bash', args: { command: 'kill 11111' } }, allow)).toEqual({ kind: 'allow' })
   })
 
-  it('tracks only the dsh-web ports as listeners (3000/3080)', () => {
-    expect(DSH_WEB_PORTS).toContain(3000)
-    expect(DSH_WEB_PORTS).toContain(3080)
+  it('tracks only the live dsh-web ports as listeners, never the retired :3000', () => {
+    // :3000 was the GitLab review webhook; a dev server bound there is not dsh web.
+    expect([...DSH_WEB_PORTS].sort()).toEqual([3080, 3081, 3082])
   })
 
   it('denies a bash self-kill and allows benign commands', async () => {
