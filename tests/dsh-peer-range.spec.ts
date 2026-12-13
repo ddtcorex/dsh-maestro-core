@@ -20,7 +20,7 @@ const manifest = JSON.parse(readFileSync(resolve(here, '../package.json'), 'utf8
 }
 
 /** The one range every dsh peer must carry. Keep in sync with the workspace AGENTS.md rule. */
-const NORMALIZED = '^0.1.0-rc.6 || >=0.1.1-rc.0 <0.3.0-0'
+const NORMALIZED = '^0.1.0-rc.6 || >=0.1.1-rc.0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0'
 const FORBIDDEN_PEER_PREFIX = '@deepseek-ai/dsh'
 
 /**
@@ -43,7 +43,7 @@ function reasonsFor(range: string): string[] {
   const reasons: string[] = []
   if (/^\d/.test(range.trim())) reasons.push('exact pin')
   if (!/<\s*0\.\d/.test(range)) reasons.push('missing ceiling')
-  else if (!/0\.3\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
+  else if (!/0\.4\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
   const earlyFloor = /(?:>=|\^|~)?\s*0\.1\.\d/.test(range)
   if (!earlyFloor) reasons.push('floor too late')
   return reasons
@@ -81,7 +81,7 @@ describe('dsh peer ranges', () => {
   })
 
   it('flags a ceiling that lacks the -0 suffix', () => {
-    expect(reasonsFor('^0.1.0-rc.6 || >=0.1.1-rc.0 <0.3.0')).toContain('ceiling lacks -0 suffix')
+    expect(reasonsFor('^0.1.0-rc.6 || >=0.1.1-rc.0 <0.4.0')).toContain('ceiling lacks -0 suffix')
     expect(reasonsFor(NORMALIZED)).toEqual([])
   })
 })
