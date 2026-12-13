@@ -36,9 +36,9 @@ function fail(message: string): RpcResult<never> {
 /**
  * Domains this channel may touch: exactly the ones the core Settings card reads
  * and writes (Guard and Supervisor tabs). The store is shared with every other
- * plugin (gitlab token, webhook secret, Telegram bot token, tunnel credentials
- * path), and this channel is reachable from any logged-in browser session, so
- * the allowlist is applied to ALL four endpoints, `list` included. Foreign
+ * plugin (Telegram bot token, tunnel credentials path), and this channel is
+ * reachable from any logged-in browser session, so the allowlist is applied to
+ * ALL four endpoints, `list` included. Foreign
  * domains are owned and validated by their own plugins.
  */
 export const RPC_DOMAINS: readonly string[] = ['guard', 'guardBlacklist', 'supervisor']
