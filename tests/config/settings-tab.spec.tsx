@@ -26,24 +26,10 @@ function configRpc(domain: string): unknown {
   return {}
 }
 
-function supervisorRpc(endpoint: string): unknown {
-  if (endpoint === 'status') {
-    return carrier({
-      autoResumeEnabled: true,
-      autoResumeWithin: 5,
-      resumeCoreToolPolicy: 'warn',
-      pinned: false,
-      effective: { autoResumeEnabled: true, autoResumeWithin: 5 },
-    })
-  }
-  return carrier({})
-}
-
 function makeProps() {
   return {
     configRpcCall: async (endpoint: string, payload: any) =>
       endpoint === 'get' ? carrier(configRpc(payload.domain)) : carrier({}),
-    supervisorRpcCall: async (endpoint: string) => supervisorRpc(endpoint),
   }
 }
 

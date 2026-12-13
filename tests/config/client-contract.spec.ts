@@ -23,10 +23,10 @@ describe('settings section registration contract', () => {
     expect(entry).not.toContain('Maestro Config')
   })
 
-  it('speaks only the config and supervisor channels, never the review channel', () => {
+  it('speaks only the config channel, never the review channel', () => {
     expect(entry).toContain("'/dsh-maestro-config'")
-    expect(entry).toContain("'/dsh-maestro-supervisor-resume'")
-    expect(entry).toMatch(/inject:\s*\(\)\s*=>\s*\(\{\s*configRpcCall,\s*supervisorRpcCall\s*\}\)/)
+    expect(entry).not.toContain('/dsh-maestro-supervisor-resume')
+    expect(entry).toMatch(/inject:\s*\(\)\s*=>\s*\(\{\s*configRpcCall\s*\}\)/)
     expect(entry).not.toContain('maestro-reviewer')
     expect(entry).not.toContain('MAESTRO_RPC_CHANNEL')
     expect(existsSync(resolve(clientDir, 'api.ts'))).toBe(false)
@@ -79,23 +79,6 @@ describe('settings UI remediation pins', () => {
     expect(live).not.toContain('placeholderRows')
     expect(live).not.toContain('data-maestro-placeholders')
     expect(live).not.toMatch(/cfgSet\('guardBlacklist',\s*\{\s*placeholders/)
-  })
-
-  it('locks the auto-resume toggle when the install pins it', () => {
-    // The supervisor answers `autoResumePinned` on its status endpoint; a pinned
-    // value outranks this store, so an interactive toggle would silently no-op.
-    expect(entry).toContain("'/dsh-maestro-supervisor-resume'")
-    expect(entry).toMatch(/supervisorRpcCall/)
-    expect(live).toContain("supervisorRpcCall('status'")
-    expect(live).toContain('const autoResumePinned = supervisorStatus?.autoResumePinned === true')
-    expect(live).toContain('disabled: autoResumePinned')
-    // The row renders the EFFECTIVE value the plugin reports (store, env and
-    // defaults folded together) whenever it answers — a fresh install's
-    // documented default is ON, and a store-only read would wrongly show OFF.
-    expect(live).toContain('const autoResumeChecked = typeof supervisorStatus?.autoResumeEnabled')
-    expect(live).toContain('checked: autoResumeChecked')
-    // An explicit write keeps that view in step until the next status fetch.
-    expect(live).toMatch(/setSupervisorStatus\(\(prev: any\) => \(prev \? \{ \.\.\.prev, autoResumeEnabled/)
   })
 
   it('says the blacklist list does not gate live tool calls', () => {

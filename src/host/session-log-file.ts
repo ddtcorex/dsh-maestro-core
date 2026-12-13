@@ -14,7 +14,7 @@ import { join } from 'node:path'
  * Why that matters: a hardcoded list goes blind at every generation bump, and
  * the failure is silent — the scan simply finds no session. It happened on
  * 2026-09-11 (v3 landed, auto-resume found nothing after a restart) and again
- * on 2026-09-23 (v4 landed with DSH 0.1.7-rc.1: `findInterrupted` reported
+ * on 2026-09-23 (v4 landed with DSH 0.1.7-rc.1: the boot scan reported
  * `0/N` interrupted, the boot pre-flight had nothing to classify, and session
  * preset recovery read no header). Never reintroduce a literal generation list
  * here.

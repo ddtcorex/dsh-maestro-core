@@ -14,7 +14,6 @@ export async function runCli(args: string[]): Promise<void> {
 Commands:
   daemon     Run supervisor daemon (poll every 3s)
   status     Show health
-  resume [--within <dur>]  List interrupted sessions (filter by time, e.g. 5m, 30s, 1h)
   boot-guard acquire|release --pid <pid>  Take/release boot.lock + boot-boundary (used by the safe-restart script)
 `)
     return
@@ -26,28 +25,6 @@ Commands:
   if (cmd === 'status') {
     const health = await pollHealth()
     console.log(`up: ${health.up}, httpCode: ${health.httpCode}, error: ${health.error ?? 'none'}`)
-    return
-  }
-  if (cmd === 'resume') {
-    const withinIdx = args.indexOf('--within')
-    let withinMs: number | undefined
-    if (withinIdx !== -1) {
-      const raw = args[withinIdx + 1] ?? ''
-      const { parseDuration } = await import('./resume.js')
-      withinMs = parseDuration(raw)
-      if (withinMs === undefined) {
-        console.error(`invalid --within value: ${raw} (use e.g. 5m, 30s, 1h)`)
-        process.exit(1)
-      }
-    }
-    const { findInterrupted } = await import('./resume.js')
-    const res = await findInterrupted(undefined, withinMs !== undefined ? { withinMs } : undefined)
-    if (withinMs !== undefined) {
-      console.log(`interrupted within ${args[withinIdx + 1]}: ${res.interrupted.length}/${res.scanned}`)
-    } else {
-      console.log(`interrupted: ${res.interrupted.length}/${res.scanned}`)
-    }
-    for (const id of res.interrupted) console.log(id)
     return
   }
   if (cmd === 'daemon') {

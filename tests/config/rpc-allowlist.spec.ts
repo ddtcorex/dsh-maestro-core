@@ -66,11 +66,11 @@ describe('/dsh-maestro-config domain allowlist', () => {
   it('owned domains still work', async () => {
     const { handler } = await boot()
     for (const d of ['guard', 'guardBlacklist', 'supervisor']) {
-      const patch = d === 'guardBlacklist' ? { patterns: ['a'] } : d === 'guard' ? { publishBlocked: true } : { autoResumeEnabled: false }
+      const patch = d === 'guardBlacklist' ? { patterns: ['a'] } : d === 'guard' ? { publishBlocked: true } : { intervalMs: 123 }
       expect((await handler('set', { domain: d, patch })).ok).toBe(true)
       expect((await handler('get', { domain: d })).value).toEqual(patch)
     }
-    expect((await handler('unset', { domain: 'supervisor', key: 'autoResumeEnabled' })).value).toEqual({ deleted: true })
+    expect((await handler('unset', { domain: 'supervisor', key: 'intervalMs' })).value).toEqual({ deleted: true })
   })
 
   it('guard writes through the RPC are still validated', async () => {

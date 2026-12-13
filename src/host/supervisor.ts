@@ -1,16 +1,11 @@
 import { classifyFetchFailure, type HealthState } from './health-poller.js'
 import { runDebugAgent } from './debug-agent.js'
-import { findInterrupted as defaultFindInterrupted, parseDuration } from './resume.js'
-import * as fs from 'node:fs'
-import * as path from 'node:path'
-import * as os from 'node:os'
-import { resolveHarnessRoot, readSettingsDocSync } from './paths.js'
+import { resolveHarnessRoot } from './paths.js'
 import { readSupervisorConfig } from './config.js'
 import { writePlannedRestart as defaultWritePlannedRestart, checkPlannedRestart as defaultCheckPlannedRestart, clearPlannedRestart } from './restart-guards.js'
 import type { RestartRequest } from './restart-guards.js'
 import { writeRestartOutcome as defaultWriteOutcome, type RestartOutcome } from './intents.js'
 import { execFileSync } from 'node:child_process'
-import { mintDshSessionCookie, type MintCookieOpts } from './dsh-session.js'
 
 export interface SupervisorDeps {
   pollHealth: () => Promise<HealthState>;
@@ -46,8 +41,6 @@ export interface SupervisorDeps {
   clearPlannedRestart?: () => void
   // injectable for test / LLM wiring
   runDebugAgent?: (opts: { reportPath: string; health: HealthState }) => Promise<{ fixed: boolean; reason: string }>
-  findInterrupted?: () => Promise<{ scanned: number; interrupted: string[] }>
-  resumeSessions?: (ids: string[]) => Promise<{ resumed: string[] }>
   // dsh_web_restart hand-off (restart-tool.ts): the daemon is the restart
   // owner. Reads the caller marker and, after a ~5s grace, restarts dsh web
   // once (single-flight per marker), notifies, then clears the marker.
@@ -72,46 +65,6 @@ export function defaultListenerPid(port: number): number | undefined {
   return undefined
 }
 
-export async function resumeViaRpc(
-  ids: string[],
-  fetchFn: (url: string, init: RequestInit) => Promise<Response> = globalThis.fetch,
-  extraHeaders: Record<string, string> = {},
-): Promise<{ resumed: string[] }> {
-  const rpcId = crypto.randomUUID()
-  const response = await fetchFn('http://127.0.0.1:3080/dsh-maestro-supervisor-resume/resume', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...extraHeaders },
-    body: JSON.stringify({ type: 'client-request', rpcId, method: 'resume', payload: { ids } }),
-  })
-  if (!response.ok) throw new Error(`resume RPC returned HTTP ${response.status}`)
-
-  const envelope = await response.json() as any
-  const resumed = envelope?.type === 'server-response'
-    && envelope?.rpcId === rpcId
-    && envelope?.result?.ok === true
-    && Array.isArray(envelope?.result?.value?.resumed)
-    ? envelope.result.value.resumed.filter((id: unknown): id is string => typeof id === 'string')
-    : undefined
-  if (resumed === undefined) throw new Error('resume RPC returned an invalid result')
-  return { resumed }
-}
-
-/**
- * Daemon default resume path: mint the `dsh-auth-*` session cookie first (the
- * `/resume` RPC sits behind the raw webserver's browser-trust fence, which 401s
- * cookie-less loopback calls since the local-pin-gate topology moved the
- * webserver behind the PIN proxies) and attach it to the POST. Falls back to an
- * unauthenticated POST when no boot token is readable — old behavior preserved.
- */
-export async function resumeViaRpcWithSession(
-  ids: string[],
-  fetchFn: (url: string, init: RequestInit) => Promise<Response> = globalThis.fetch,
-  opts: MintCookieOpts = {},
-): Promise<{ resumed: string[] }> {
-  let cookie: string | undefined
-  try { cookie = await mintDshSessionCookie(fetchFn, opts) } catch { cookie = undefined }
-  return resumeViaRpc(ids, fetchFn, cookie === undefined ? {} : { cookie })
-}
 
 export class Supervisor {
   private deps: SupervisorDeps
@@ -165,88 +118,7 @@ export class Supervisor {
     return this.deps.runDebugAgent ?? runDebugAgent
   }
 
-  private getFindInterrupted() {
-    return this.deps.findInterrupted ?? defaultFindInterrupted
-  }
 
-  private getResumeSessions() {
-    return this.deps.resumeSessions ?? resumeViaRpcWithSession
-  }
-
-  private getAutoResumeEnabled(): boolean {
-    // Priority: env > supervisor config.json > maestro settings.json > default true (enabled)
-    // Configures whether interrupted sessions are auto-resumed after restart (vs only notify).
-    // For Settings UI: boolean toggle — true = auto-resume within window, false = notify only.
-    const env = process.env.DSH_SUPERVISOR_AUTO_RESUME
-    if (env !== undefined) {
-      const v = env.trim().toLowerCase()
-      if (['1','true','yes','on','enabled'].includes(v)) return true
-      if (['0','false','no','off','disabled'].includes(v)) return false
-    }
-    try {
-      const cfgPath = path.join(os.homedir(), '.dsh/.supervisor/config.json')
-      if (fs.existsSync(cfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'))
-        const raw = (cfg as any).autoResumeEnabled ?? (cfg as any).autoResume
-        if (typeof raw === 'boolean') return raw
-        if (typeof raw === 'string') {
-          const v = raw.trim().toLowerCase()
-          if (['1','true','yes','on'].includes(v)) return true
-          if (['0','false','no','off'].includes(v)) return false
-        }
-      }
-      const j = readSettingsDocSync()
-      if (j) {
-        const raw = j?.domains?.supervisor?.autoResumeEnabled ?? j?.supervisor?.autoResumeEnabled ?? j?.domains?.supervisor?.autoResume ?? j?.supervisor?.autoResume
-        if (typeof raw === 'boolean') return raw
-        if (typeof raw === 'string') {
-          const v = raw.trim().toLowerCase()
-          if (['1','true','yes','on'].includes(v)) return true
-          if (['0','false','no','off'].includes(v)) return false
-        }
-      }
-    } catch {}
-    return true // default enabled
-  }
-
-  private getResumeWithinMs(): number {
-    // Priority: env > supervisor config.json > maestro settings.json > default 5 (minutes)
-    // Note: config value is in MINUTES (number 5 = 5 minutes). String "5m"/"30s"/"1h" also supported via parseDuration.
-    const env = process.env.DSH_SUPERVISOR_RESUME_WITHIN
-    if (env) {
-      // Bare number in env like "5" → treat as minutes for ergonomics
-      if (/^\d+$/.test(env.trim())) {
-        const n = parseInt(env.trim(), 10)
-        if (!isNaN(n)) return n * 60 * 1000
-      }
-      const v = parseDuration(env)
-      if (v !== undefined) return v
-      const n = parseInt(env, 10)
-      if (!isNaN(n)) return n
-    }
-    try {
-      const cfgPath = path.join(os.homedir(), '.dsh/.supervisor/config.json')
-      if (fs.existsSync(cfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'))
-        const raw = (cfg as any).autoResumeWithin ?? (cfg as any).resumeWithin
-        if (typeof raw === 'string') {
-          if (/^\d+$/.test(raw.trim())) return parseInt(raw.trim(), 10) * 60 * 1000 // bare string digits → minutes
-          const v = parseDuration(raw)
-          if (v !== undefined) return v
-        } else if (typeof raw === 'number') return raw * 60 * 1000 // number is MINUTES
-      }
-      const j = readSettingsDocSync()
-      if (j) {
-        const raw = j?.domains?.supervisor?.autoResumeWithin ?? j?.supervisor?.autoResumeWithin
-        if (typeof raw === 'string') {
-          if (/^\d+$/.test(raw.trim())) return parseInt(raw.trim(), 10) * 60 * 1000
-          const v = parseDuration(raw)
-          if (v !== undefined) return v
-        } else if (typeof raw === 'number') return raw * 60 * 1000
-      }
-    } catch {}
-    return 5 * 60 * 1000 // default 5 minutes
-  }
 
   private async getEffectiveIntervalMs(): Promise<number> {
     if (this.deps.intervalMs !== undefined) return this.deps.intervalMs
@@ -283,34 +155,6 @@ export class Supervisor {
     return 180_000
   }
 
-  private async findInterruptedRecent(withinMs?: number): Promise<{ scanned: number; interrupted: string[] }> {
-    const ms = withinMs ?? this.getResumeWithinMs()
-    // Prefer injected mock for testability
-    if (this.deps.findInterrupted) {
-      try {
-        const res = await this.deps.findInterrupted()
-        // If mock doesn't filter by time, we still return as-is (test expects all)
-        // For real filtering when mock is not time-aware, try to filter via resume module if possible
-        if (ms !== undefined && res.interrupted.length) {
-          try {
-            const { findInterrupted } = await import('./resume.js')
-            // Re-query with time filter for real filesystem; if mock was used for test, keep mock result
-            if (process.env.VITEST) return res
-            return findInterrupted(undefined, { withinMs: ms })
-          } catch {}
-        }
-        return res
-      } catch {
-        // fallback to real
-      }
-    }
-    try {
-      const { findInterrupted } = await import('./resume.js')
-      return findInterrupted(undefined, { withinMs: ms })
-    } catch {
-      return this.getFindInterrupted()()
-    }
-  }
 
   private async collectGitDiff(): Promise<string> {
     try {
@@ -330,31 +174,10 @@ export class Supervisor {
     }
   }
 
-  private async attemptAutoResume(ids: string[]): Promise<void> {
-    if (!ids.length) return
-    if (!this.getAutoResumeEnabled()) {
-      await this.deps.notify(`RESUME: ${ids.length} interrupted sessions (${ids.slice(0, 3).join(', ')}) — auto-resume disabled`).catch(() => {})
-      return
-    }
-    try {
-      const { resumed } = await this.getResumeSessions()(ids)
-      if (!resumed.length) {
-        await this.deps.notify(`RESUME SKIPPED: no interrupted sessions could be re-attached (${ids.slice(0, 3).join(', ')})`).catch(() => {})
-        return
-      }
-      await this.deps.notify(`RESUME: ${resumed.length} interrupted sessions — continue triggered (${resumed.slice(0, 3).join(', ')})`).catch(() => {})
-    } catch (e: any) {
-      await this.deps.notify(`RESUME FAILED: ${ids.length} interrupted sessions (${ids.slice(0, 3).join(', ')}) — ${e?.message ?? String(e)}`).catch(() => {})
-    }
-  }
 
   private handleDebugResult(reportPath: string, res: { fixed: boolean; reason: string }): void {
     if (res.fixed) {
       void this.deps.notify(`FIXED: debug-agent fixed ${reportPath} — ${res.reason}`).catch(() => {})
-      // After fix, try to resume interrupted sessions (only recent, default 5 from config, in minutes)
-      void this.findInterruptedRecent().then(r => {
-        if (r.interrupted.length) void this.attemptAutoResume(r.interrupted).catch(() => {})
-      }).catch(() => {})
     } else if (res.reason.includes('max attempts')) {
       void this.deps.notify(`FIX FAILED after 3 attempts — needs human (report: ${reportPath}, reason: ${res.reason})`).catch(() => {})
     } else if (res.reason.includes('cooldown')) {
@@ -451,21 +274,8 @@ export class Supervisor {
           const reportPath = await this.deps.writeReport({ ts, health, action: `degraded — ${health.error ?? 'plugin'}`, logTail, gitDiff }).catch(() => '')
           await this.deps.notify(`DEGRADED: ${health.error ?? 'plugin'} (report: ${reportPath})`).catch(() => {})
           const runner = this.getRunDebugAgent()
-          const isInjected = !!this.deps.runDebugAgent
-          if (isInjected) {
+          if (this.deps.runDebugAgent || !process.env.VITEST) {
             void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-            setTimeout(() => {
-              this.findInterruptedRecent().then(r => {
-                if (r.interrupted.length) void this.attemptAutoResume(r.interrupted).catch(() => {})
-              }).catch(() => {})
-            }, 0)
-          } else if (!process.env.VITEST) {
-            void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-            setTimeout(() => {
-              this.findInterruptedRecent().then(r => {
-                if (r.interrupted.length) void this.attemptAutoResume(r.interrupted).catch(() => {})
-              }).catch(() => {})
-            }, 0)
           }
         } catch {}
         return
@@ -614,21 +424,8 @@ export class Supervisor {
       }
       await this.deps.notify(`CRASH detected → restart (report: ${reportPath}, error: ${health.error ?? 'down'})`).catch(() => {})
       const runner = this.getRunDebugAgent()
-      const isInjected = !!this.deps.runDebugAgent
-      if (isInjected) {
+      if (this.deps.runDebugAgent || !process.env.VITEST) {
         void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-        setTimeout(() => {
-          this.findInterruptedRecent().then(r => {
-            if (r.interrupted.length) void this.attemptAutoResume(r.interrupted).catch(() => {})
-          }).catch(() => {})
-        }, 0)
-      } else if (!process.env.VITEST) {
-        void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-        setTimeout(() => {
-          this.findInterruptedRecent().then(r => {
-            if (r.interrupted.length) void this.attemptAutoResume(r.interrupted).catch(() => {})
-          }).catch(() => {})
-        }, 0)
       }
     } finally {
       this.restarting = false
