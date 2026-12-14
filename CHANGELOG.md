@@ -14,6 +14,14 @@
 
 - The flat-key map no longer carries the keys of the retired GitLab review service (`gitlab*`, `botUsername`, `webhookSecret`, `webhookPort`, `projectMappings`, `autoRereviewOnPush`, `autoReviewOnAssign`, `reviewModel`, `agentTimeoutMs`, `reviewSessionRetentionDays`, `telegramReviewNotifications`). Stored `gitlab` and `review` domains still load; nothing reads them through the flat view.
 
+### Fixed
+
+- The safe-restart script and the self-kill guard no longer treat a listener on `:3000` as dsh web. That port belonged to the retired review webhook; a dev server bound there was swept into the restart's process tree (TERM, then KILL, on a host without the systemd unit) and blocked the fresh boot with `port 3000 remains held`. The live set is now `:3080`, `:3081`, `:3082` everywhere. (Shipped in #163; its changelog line was lost.)
+
+### Documentation
+
+- The setup, README and contributing guides no longer tell you to `curl` the session-health channel: it is connection RPC over the WebSocket, so the `POST` answers `401` on `:3080` and `404` on `:3082`. The removed `resume --within` CLI line is gone too.
+
 ## [0.16.1] - 2026-11-29
 
 ### Changed
