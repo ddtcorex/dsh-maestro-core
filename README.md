@@ -147,7 +147,7 @@ grep -o 'window.location.reload' packages/dsh-maestro-core/lib/client.js | wc -l
 # /plugins/@ddtcorex/dsh-maestro-core/client.js is NOT served any more and answers 404.
 
 # Live
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/  # 200, the PIN login page
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/manifest.webmanifest  # 200; a cookie-less GET / mints a device credential
 ```
 
 The session-health channel is connection RPC, reached over the DSH WebSocket: an HTTP `POST`

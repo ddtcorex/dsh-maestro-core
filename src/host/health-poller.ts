@@ -32,6 +32,11 @@ export function getActiveEnterMs(): number | undefined {
   return undefined
 }
 
+// Not '/': the proxy answers a cookie-less index request with a launch-token exchange, and
+// DSH 0.3 persists a device credential per exchange, so an index probe floods the store.
+// The PWA manifest crosses the same proxy to dsh web and needs no PIN.
+export const HEALTH_PROBE_URL = 'http://127.0.0.1:3080/manifest.webmanifest'
+
 export interface PollHealthOpts {
   fetch?: () => Promise<{ status: number; text: () => Promise<string> }>
   psAlive?: () => Promise<boolean>
@@ -180,7 +185,7 @@ export async function pollHealth(opts: PollHealthOpts = {}): Promise<HealthState
     effectiveTimeout ??= 20000
     bootGraceMs ??= 180000
   }
-  const fetchFn = opts.fetch ?? defaultFetch(opts.url ?? 'http://127.0.0.1:3080/', effectiveTimeout)
+  const fetchFn = opts.fetch ?? defaultFetch(opts.url ?? HEALTH_PROBE_URL, effectiveTimeout)
   const psAliveFn = opts.psAlive ?? defaultPsAlive
   const logTailFn = opts.logTail ?? defaultLogTail
 

@@ -197,8 +197,8 @@ node packages/dsh-maestro-core/lib/index.js boot-guard acquire|release --pid <pi
 ### 4. Verify after install
 
 ```sh
-# 1. DSH Web is up (200 is the PIN login page)
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/  # 200
+# 1. DSH Web is up (the PWA manifest answers through the proxy without a PIN)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/manifest.webmanifest  # 200; a cookie-less GET / mints a device credential
 ss -tlnp | grep 3080  # MainThread pid
 
 # 2. The session-health scan runs (the safe-restart pre-flight prints it)

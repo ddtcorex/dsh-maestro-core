@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
+import { HEALTH_PROBE_URL } from './health-poller.js'
 
 /**
  * One-boot-at-a-time guard (spec D4, incident 2026-09-13). Every path that
@@ -116,8 +117,8 @@ async function defaultPortUp(): Promise<boolean> {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 2000)
     try {
-      // Any HTTP answer (200/303/401) means the boot is serving.
-      await fetch('http://127.0.0.1:3080/', { signal: ctrl.signal })
+      // Any HTTP answer means the boot is serving.
+      await fetch(HEALTH_PROBE_URL, { signal: ctrl.signal })
       return true
     } finally { clearTimeout(t) }
   } catch { return false }

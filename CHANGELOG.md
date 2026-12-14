@@ -6,6 +6,10 @@
 
 - Removed core session auto-resume and its boot scan in favour of `@deepseek-ai/dsh-session-auto-resume`. The supervisor settings keys `autoResumeEnabled`, `autoResumeWithin`, `resumeCoreToolPolicy` and `resumeAutoRepair` are ignored on read; stale store files still load. The `maestro_resume_tool_health` tool, the `/dsh-maestro-supervisor-resume` and `/dsh-maestro-supervisor-resume-tool-health` channels and the resume CLI command are gone. `maestro_repair_session_preset` remains the manual remedy for a resumed session that loses its preset tools.
 
+### Fixed
+
+- The supervisor health probe and the boot-lock port wait now request `/manifest.webmanifest` on `:3080` instead of `/`. A cookie-less index request makes the proxy run a launch-token exchange, and DSH 0.3 persists one device credential per exchange for 30 days, so the 5s probe grew the DSH credentials store to 16,680 entries (3.3 MB) in a day; rewriting it on every exchange pinned the host thread, the probe timed out and the supervisor restarted `dsh web` every 3.5 minutes.
+
 ### Changed
 
 - Admit DSH 0.3.x in the dsh peer ranges; type-check against 0.3.0-rc.1.
