@@ -191,21 +191,23 @@ To run without systemd (foreground, for debugging):
 ```sh
 node packages/dsh-maestro-core/lib/index.js daemon   # poll every 3s
 node packages/dsh-maestro-core/lib/index.js status
-node packages/dsh-maestro-core/lib/index.js resume --within 5m   # list interrupted sessions
 node packages/dsh-maestro-core/lib/index.js boot-guard acquire|release --pid <pid>   # used by the safe-restart script
 ```
 
 ### 4. Verify after install
 
 ```sh
-# 1. DSH Web is up
+# 1. DSH Web is up (200 is the PIN login page)
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/  # 200
 ss -tlnp | grep 3080  # MainThread pid
 
-# 2. Plugin RPC is reachable (loopback only)
-curl -s http://127.0.0.1:3080/dsh-maestro-supervisor-session-health -X POST -H 'content-type: application/json' \
-  -d '{"type":"client-request","rpcId":"test","method":"scan","payload":{}}' | head -c 200
+# 2. The session-health scan runs (the safe-restart pre-flight prints it)
+skills/dsh-safe-restart/scripts/restart-dsh-web.sh --confirm   # ... [session-health] fixed=0 quarantined=0 remaining=0
 ```
+
+The channels are connection RPC: the client reaches them over the DSH WebSocket, so a plain
+HTTP `POST` to a channel path is no probe (`401` on `:3080`, `404` on `:3082`). Prove the host
+layer through the pre-flight line above, or by calling a maestro tool in a session.
 
 ## Development
 
@@ -275,7 +277,7 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 - `pnpm verify` + `pnpm test` green before any success claim (a suite needing `DSH_INTEGRATION=1` stays skipped by default). `test -f lib/index.js && test -f lib/client.js` after build.
 - For daemon changes, manual ephemeral check: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert report + restart within 10s.
-- For plugin changes, live check the session-health RPC on `/dsh-maestro-supervisor-session-health` and confirm the repair tool registers. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /` polling reloads the page without `F5`.
+- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm the repair tool registers in a session; the channel is connection RPC, so an HTTP `POST` to it proves nothing. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /` polling reloads the page without `F5`.
 - `"$DSH_BIN" web --port 0` dry-boot must pass before adding to a live profile (see Conventions).
 
 ## Troubleshooting

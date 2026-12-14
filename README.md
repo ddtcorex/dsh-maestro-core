@@ -147,9 +147,12 @@ grep -o 'window.location.reload' packages/dsh-maestro-core/lib/client.js | wc -l
 # /plugins/@ddtcorex/dsh-maestro-core/client.js is NOT served any more and answers 404.
 
 # Live
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/  # 200
-curl -s http://127.0.0.1:3080/dsh-maestro-supervisor-session-health -X POST -H 'content-type: application/json' -d '{"type":"client-request","rpcId":"t","method":"scan","payload":{}}' | head -c 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/  # 200, the PIN login page
 ```
+
+The session-health channel is connection RPC, reached over the DSH WebSocket: an HTTP `POST`
+to its path answers `401` on `:3080` and `404` on `:3082`, so it is no probe. The safe-restart
+pre-flight prints the scan result (`[session-health] fixed=0 quarantined=0 remaining=0`).
 
 ## Troubleshooting
 

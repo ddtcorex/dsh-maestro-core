@@ -70,10 +70,9 @@ pnpm build       # tsc host + client && node scripts/build-client.mjs -> lib/ + 
 test -f lib/index.js && test -f lib/client.js && echo "build ok"
 ```
 
-After touching the client bundle, verify on live DSH Web (`:3080`), not just curl/grep. Check the loopback RPC and auto-reload:
+After touching the client bundle, verify on live DSH Web (`:3080`), not just curl/grep. Check the auto-reload bundle (the session-health channel is connection RPC over the DSH WebSocket, so an HTTP `POST` to its path is no probe):
 
 ```bash
-curl -s http://127.0.0.1:3080/dsh-maestro-supervisor-session-health -X POST -H 'content-type: application/json' -d '{"type":"client-request","rpcId":"t","method":"scan","payload":{}}' | head -c 200
 grep -o 'window.location.reload' lib/client.js | wc -l  # 2 in the built bundle
 # Served bytes: the host serves the bundle from the combined plugins/??@ddtcorex/dsh-maestro-core/client.js&rev=... URL
 # listed in the root HTML boot payload. /plugins/@ddtcorex/dsh-maestro-core/client.js answers 404, so never curl that path.
