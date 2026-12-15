@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { acquireBootLock, withBootLock } from '../src/host/boot-lock.js'
+import { acquireBootLock, withBootLock, waitForPort } from '../src/host/boot-lock.js'
 
 function fakeFs() {
   const files = new Map<string, string>()
@@ -96,5 +96,16 @@ describe('withBootLock', () => {
     })
     expect(res.acquired).toBe(true)
     expect(files.size).toBe(0)
+  })
+})
+
+describe('default port probe', () => {
+  it('never probes the index page, which mints a device credential', async () => {
+    const fetchSpy = vi.fn(async () => new Response('', { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      expect(await waitForPort({ waitTimeoutMs: 0 })).toBe(true)
+    } finally { vi.unstubAllGlobals() }
+    expect(new URL(String((fetchSpy.mock.calls[0] as unknown[])[0])).pathname).toBe('/manifest.webmanifest')
   })
 })
