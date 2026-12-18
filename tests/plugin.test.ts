@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect, vi } from 'vitest'
-import { apply, createSessionHealthRpcHandler, inject } from '../src/host/plugin.js'
+import { apply, inject } from '../src/host/plugin.js'
 
 
 /**
@@ -20,42 +20,14 @@ const restartToolSource = readFileSync(
   'utf8',
 )
 
-function makeCtx(overrides: Record<string, any> = {}) {
-  const logs: string[] = []
-  return {
-    logger: {
-      info: (msg: string) => logs.push(`info:${msg}`),
-      warn: (msg: string) => logs.push(`warn:${msg}`),
-    },
-    sessions: { get: () => undefined },
-    get: (key: string) => (overrides[key] !== undefined ? overrides[key] : undefined),
-    _logs: logs,
-    ...overrides,
-  }
-}
-
-
 function makeCtxWithEffect(overrides: Record<string, any> = {}) {
   const logs: string[] = []
-  const rpcHandlers: { channel: string; arity: number }[] = []
   return {
     logger: { info: (m: string) => logs.push(`info:${m}`), warn: (m: string) => logs.push(`warn:${m}`) },
     effect: (fn: any) => fn(),
-    connection: {
-      rpc: {
-        // Mirrors the real HostConnectionRpc.handle(channel, handler) — two
-        // parameters. Loopback is a transport property (connection.isLoopback),
-        // never a per-channel option, so the mock must not accept one.
-        handle: (...args: any[]) => {
-          rpcHandlers.push({ channel: args[0], arity: args.length })
-          return () => {}
-        },
-      },
-    },
     sessions: { get: () => undefined },
     get: () => undefined,
     _logs: logs,
-    _rpcHandlers: rpcHandlers,
     ...overrides,
   }
 }
@@ -70,7 +42,7 @@ describe('apply', () => {
   // Each consumer resolves its service inside a child fiber, so a late service
   // cannot hold the row's own activation. Measured 2026-10-05: with five
   // declared names, registration fired 343s after the host started.
-  it.each(['tools', 'skills', 'connection'])(
+  it.each(['tools', 'skills'])(
     'does not gate activation on %s, resolving it lazily instead',
     (service) => {
       expect(inject, `inject still blocks activation on '${service}'`)
@@ -79,11 +51,10 @@ describe('apply', () => {
     },
   )
 
-  it('resolves tools and connection through a lazy lookup before touching ctx', () => {
-    // Both registrations used to depend on the service being injected. Each now
+  it('resolves tools through a lazy lookup before touching ctx', () => {
+    // Registrations used to depend on the service being injected. Each now
     // asks ctx.get first, with the property read kept only as a fallback.
     expect(sourceOfPlugin).toContain("ctx.get?.('tools') as any) ?? ctx.tools")
-    expect(sourceOfPlugin).toContain("ctx.get?.('connection')")
     // registerRestartTool had four ctx.tools.register calls that would each
     // throw inside the effect whenever only the lazy lookup answered.
     expect(restartToolSource).not.toMatch(/\bctx\.tools\.register\b/)
@@ -295,64 +266,11 @@ describe('apply', () => {
     expect(() => apply(ctx)).not.toThrow()
   })
 
-  it('registers each RPC handler exactly once on host-valid channel names', () => {
-    const ctx = makeCtxWithEffect()
-    apply(ctx)
-    const channels = ctx._rpcHandlers.map((r: any) => r.channel)
-    expect(channels).toEqual(['/dsh-maestro-supervisor-session-health'])
-    // Every channel must satisfy the host channel contract (/^\/[A-Za-z0-9._~-]+$/ —
-    // assertChannel rejects inner slashes, so the sibling dash convention applies).
-    for (const ch of channels) expect(ch).toMatch(/^\/[A-Za-z0-9._~-]+$/)
-    // handle() takes exactly (channel, handler): passing an `authority` option
-    // is silently ignored by the real host, so pin the arity, not an option.
-    for (const r of ctx._rpcHandlers) expect(r.arity).toBe(2)
-  })
-
-  it('routes a loopback session-health request to runSessionHealthCheck with repair on', async () => {
-    const ctx = makeCtx()
-    const run = vi.fn(async () => ({ fixed: 1, quarantined: 0, remaining: 2 }))
-    const handler = createSessionHealthRpcHandler(ctx, { run, config: { sessionLogRoot: '/sessions/root' } })
-
-    await expect(handler('scan', {}, new AbortController().signal))
-      .resolves.toEqual({ ok: true, value: { fixed: 1, quarantined: 0, remaining: 2 } })
-    expect(run).toHaveBeenCalledWith('/sessions/root', { repair: true, quarantine: false })
-  })
-
-  it('prefers payload.root over config.sessionLogRoot for the session-health root', async () => {
-    const ctx = makeCtx()
-    const run = vi.fn(async () => ({ fixed: 0, quarantined: 0, remaining: 0 }))
-    const handler = createSessionHealthRpcHandler(ctx, { run, config: { sessionLogRoot: '/cfg/root' } })
-
-    await handler('scan', { root: '/payload/root' }, new AbortController().signal)
-    expect(run).toHaveBeenCalledWith('/payload/root', { repair: true, quarantine: false })
-  })
-
-  it('reports a failed session-health scan as an error envelope instead of throwing', async () => {
-    const ctx = makeCtx()
-    const run = vi.fn(async () => { throw new Error('scan boom') })
-    const handler = createSessionHealthRpcHandler(ctx, { run })
-
-    await expect(handler('scan', {}, new AbortController().signal))
-      .resolves.toEqual({ ok: false, error: { code: 'session-health-failed', message: 'scan boom' } })
-  })
-
   it('registers the maestro_session_health host tool through apply() wiring', () => {
     const registered: any[] = []
     const ctx = makeCtxWithEffect({ tools: { register: (d: any) => { registered.push(d); return () => {} } } })
     apply(ctx)
     expect(registered.some(t => t.name === 'maestro_session_health')).toBe(true)
-  })
-
-  it('does not throw when ctx.connection.rpc.handle itself throws', () => {
-    const ctx = makeCtxWithEffect({
-      connection: { rpc: { handle: () => { throw new Error('bad channel') } } },
-    })
-    expect(() => apply(ctx)).not.toThrow()
-  })
-
-  it('does not throw when ctx.connection is missing entirely', () => {
-    const ctx = makeCtxWithEffect({ connection: undefined })
-    expect(() => apply(ctx)).not.toThrow()
   })
 
   it('returns a disposer from the guard effect without throwing', () => {
@@ -376,14 +294,16 @@ describe('apply', () => {
     expect(() => apply(ctx)).not.toThrow()
   })
 
-  it('does not throw when ctx.connection.rpc.handle throws AND the logger.warn used to report it also throws', () => {
+  it('registers maestro_session_health as a tool without an RPC channel', () => {
+    const registered: any[] = []
+    const handle = vi.fn(() => () => {})
     const ctx = makeCtxWithEffect({
-      connection: { rpc: { handle: () => { throw new Error('bad channel') } } },
-      logger: {
-        info: () => {},
-        warn: () => { throw new Error('logger boom') },
-      },
+      tools: { register: (d: any) => { registered.push(d); return () => {} } },
+      connection: { rpc: { handle } },
     })
-    expect(() => apply(ctx)).not.toThrow()
+    apply(ctx)
+    expect(registered.some(t => t.name === 'maestro_session_health')).toBe(true)
+    expect(handle).not.toHaveBeenCalled()
   })
+
 })

@@ -1,5 +1,4 @@
 import { classifyFetchFailure, type HealthState } from './health-poller.js'
-import { runDebugAgent } from './debug-agent.js'
 import { resolveHarnessRoot } from './paths.js'
 import { readSupervisorConfig } from './config.js'
 import { writePlannedRestart as defaultWritePlannedRestart, checkPlannedRestart as defaultCheckPlannedRestart, clearPlannedRestart } from './restart-guards.js'
@@ -39,13 +38,10 @@ export interface SupervisorDeps {
   // Clears the restart-request/planned-restart marker; injectable for tests so
   // the re-arm decision after a self-restart can be verified without fs.
   clearPlannedRestart?: () => void
-  // injectable for test / LLM wiring
-  runDebugAgent?: (opts: { reportPath: string; health: HealthState }) => Promise<{ fixed: boolean; reason: string }>
   // dsh_web_restart hand-off (restart-tool.ts): the daemon is the restart
   // owner. Reads the caller marker and, after a ~5s grace, restarts dsh web
   // once (single-flight per marker), notifies, then clears the marker.
   readRestartRequest?: () => RestartRequest | undefined
-  onRestartRequestHandled?: (req: RestartRequest) => void
   // Outcome sink for supervised restarts (intents.ts sidecar); injectable so
   // tick() tests never touch the real ~/.dsh.
   writeOutcome?: (sessionId: string, outcome: RestartOutcome) => void
@@ -114,12 +110,6 @@ export class Supervisor {
     }
   }
 
-  private getRunDebugAgent() {
-    return this.deps.runDebugAgent ?? runDebugAgent
-  }
-
-
-
   private async getEffectiveIntervalMs(): Promise<number> {
     if (this.deps.intervalMs !== undefined) return this.deps.intervalMs
     try {
@@ -174,19 +164,6 @@ export class Supervisor {
     }
   }
 
-
-  private handleDebugResult(reportPath: string, res: { fixed: boolean; reason: string }): void {
-    if (res.fixed) {
-      void this.deps.notify(`FIXED: debug-agent fixed ${reportPath} — ${res.reason}`).catch(() => {})
-    } else if (res.reason.includes('max attempts')) {
-      void this.deps.notify(`FIX FAILED after 3 attempts — needs human (report: ${reportPath}, reason: ${res.reason})`).catch(() => {})
-    } else if (res.reason.includes('cooldown')) {
-      // silent — cooldown, no notify
-    } else {
-      // non-fixed but not max attempts — still surface for visibility
-      void this.deps.notify(`FIX FAILED: ${res.reason} (report: ${reportPath})`).catch(() => {})
-    }
-  }
 
   async tick(): Promise<void> {
     const health = await this.deps.pollHealth()
@@ -273,10 +250,6 @@ export class Supervisor {
           const gitDiff = await this.collectGitDiff().catch(() => '')
           const reportPath = await this.deps.writeReport({ ts, health, action: `degraded — ${health.error ?? 'plugin'}`, logTail, gitDiff }).catch(() => '')
           await this.deps.notify(`DEGRADED: ${health.error ?? 'plugin'} (report: ${reportPath})`).catch(() => {})
-          const runner = this.getRunDebugAgent()
-          if (this.deps.runDebugAgent || !process.env.VITEST) {
-            void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-          }
         } catch {}
         return
       }
@@ -331,7 +304,6 @@ export class Supervisor {
         }
         if (cleared) this.restartRequestHandled = false
         if (req) {
-          try { this.deps.onRestartRequestHandled?.(req) } catch {}
           if (req.callerSessionId) {
             try {
               const listen = this.deps.listenerPid ?? defaultListenerPid
@@ -423,10 +395,6 @@ export class Supervisor {
         }
       }
       await this.deps.notify(`CRASH detected → restart (report: ${reportPath}, error: ${health.error ?? 'down'})`).catch(() => {})
-      const runner = this.getRunDebugAgent()
-      if (this.deps.runDebugAgent || !process.env.VITEST) {
-        void runner({ reportPath, health }).then(res => this.handleDebugResult(reportPath, res)).catch(() => {})
-      }
     } finally {
       this.restarting = false
     }

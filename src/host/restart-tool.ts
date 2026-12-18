@@ -64,16 +64,11 @@ export interface DryBootCandidate { pid: number; port: number; dshHome: string }
 const LIVE_PORTS = new Set([3080, 3081, 3082])
 
 /**
- * The two disposable dry-boot shapes this package spawns: `dryBootVerify()`
- * below on a `mkdtemp('dsh-dryboot-')` home + a 9000-9999 port, and
- * `debug-agent.defaultDryBoot()` on a `mktemp -d` home (`/tmp/tmp.XXXXXX`) +
- * a 19000-19999 port. Recognizing only one shape makes the other's leaks
- * invisible to the reaper: measured 2026-11-28, a debug-agent orphan held
- * 253M RSS + 234M swap on a memory-starved host while `dsh_web_gc` answered
- * `candidates: []`.
+ * The disposable dry-boot shape this package spawns: `dryBootVerify()` below
+ * on a `mkdtemp('dsh-dryboot-')` home + a 9000-9999 port.
  */
-const DRY_BOOT_HOME_PREFIXES = ['dsh-dryboot-', 'tmp.']
-const DRY_BOOT_PORT_RANGES: ReadonlyArray<readonly [number, number]> = [[9000, 9999], [19000, 19999]]
+const DRY_BOOT_HOME_PREFIXES = ['dsh-dryboot-']
+const DRY_BOOT_PORT_RANGES: ReadonlyArray<readonly [number, number]> = [[9000, 9999]]
 
 /** A direct child of the temp dir carrying a disposable-boot prefix. */
 export function isDryBootHome(home: string): boolean {

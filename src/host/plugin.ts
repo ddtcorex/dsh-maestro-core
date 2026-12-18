@@ -32,7 +32,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
  * registration fired 343s after the process started, waiting for the LAST of
  * them. Every consumer now resolves its service inside a child fiber.
  */
-export const inject = [] as unknown as readonly ['sessions']
+export const inject: string[] = []
 
 export interface SupervisorPluginConfig {
   sessionLogRoot?: string // session-log dir for the session-health scan (env SESSIONS_ROOT wins)
@@ -58,28 +58,6 @@ function resolveHealthRoot(payload: unknown, config?: SupervisorPluginConfig): s
   const root = (payload as any)?.root
   if (typeof root === 'string' && root) return root
   return config?.sessionLogRoot ?? defaultSessionsRoot()
-}
-
-/**
- * Loopback RPC handler for /dsh-maestro-supervisor-session-health. Runs the
- * A1 session-log health check over the resolved root with repair on and
- * quarantine off (mirrors the safe-restart pre-flight — single-frame logs get
- * re-encoded, corrupt logs stay in place and are only counted). Same
- * `{ ok, value | error }` envelope shape as the resume handler.
- */
-export function createSessionHealthRpcHandler(
-  ctx: any,
-  deps: { run?: typeof runSessionHealthCheck; config?: SupervisorPluginConfig } = {},
-) {
-  const run = deps.run ?? runSessionHealthCheck
-  const config = deps.config ?? (ctx as any).config
-  return async (_endpoint: string, payload: unknown, _signal: AbortSignal) => {
-    try {
-      return { ok: true, value: await run(resolveHealthRoot(payload, config), { repair: true, quarantine: false }) }
-    } catch (e: any) {
-      return { ok: false, error: { code: 'session-health-failed', message: e?.message ?? String(e) } }
-    }
-  }
 }
 
 /** dsh.tools definition for the maestro_session_health host tool. */
@@ -115,24 +93,12 @@ function makeSessionHealthToolDef(config: SupervisorPluginConfig) {
 }
 
 /**
- * Register the session-health RPC handle and the
- * maestro_session_health host tool. Fail-safe like the other registrations:
- * any registration error is logged, never thrown, and the returned disposer
- * unregisters everything that did succeed.
+ * Register the maestro_session_health host tool. Fail-safe like the other
+ * registrations: any registration error is logged, never thrown, and the
+ * returned disposer unregisters everything that did succeed.
  */
 export function registerSessionHealthService(ctx: any, config: SupervisorPluginConfig = {}): () => void {
   const disposers: (() => void)[] = []
-  try {
-    const conn = ctx.connection ?? ctx.get?.('connection')
-    if (conn?.rpc?.handle) {
-      disposers.push(conn.rpc.handle(
-        '/dsh-maestro-supervisor-session-health',
-        createSessionHealthRpcHandler(ctx, { config }),
-      ))
-    }
-  } catch (e: any) {
-    try { ctx.logger?.warn?.(`[supervisor] session-health RPC registration failed: ${e?.message ?? String(e)}`) } catch {}
-  }
   try {
     // Resolved lazily (see the `inject` note): a declared 'tools' would hold
     // this plugin's activation until the tools service exists.
@@ -161,50 +127,6 @@ function resolveSkillsDir(fromDir: string): string {
     dir = parent
   }
   return path.join(fromDir, '..', 'skills')
-}
-
-function ensureSystemdKeepalive(ctx: any): void {
-  // Best-effort: ensure dsh-web-keepalive.service exists and is enabled, and linger is on.
-  // Keeps the user manager alive when its last login session is removed, which
-  // would otherwise stop it despite Linger and take dsh-web down with it.
-  // Runs inside dsh web (as the current user) so systemctl --user bus is available when manager is alive.
-  // Failures are swallowed — never throw from apply().
-  try {
-    const home = os.homedir()
-    const systemdDir = path.join(home, '.config/systemd/user')
-    const keepalivePath = path.join(systemdDir, 'dsh-web-keepalive.service')
-    // Migrate old keepalive.service (pre-prefix) if present
-    const oldKeepalivePath = path.join(systemdDir, 'keepalive.service')
-    if (fs.existsSync(oldKeepalivePath) && !fs.existsSync(keepalivePath)) {
-      try { fs.renameSync(oldKeepalivePath, keepalivePath); ctx.logger?.info?.('[supervisor] migrated keepalive.service → dsh-web-keepalive.service') } catch { try { fs.copyFileSync(oldKeepalivePath, keepalivePath) } catch {} }
-    }
-    if (!fs.existsSync(keepalivePath)) {
-      try {
-        fs.mkdirSync(systemdDir, { recursive: true })
-        // Inline template — avoids needing to resolve package's systemd/dsh-web-keepalive.service.template at runtime
-        const content = `[Unit]\nDescription=Keepalive for user manager linger — prevents systemd --user exit on manager session close\nAfter=default.target\n\n[Service]\nType=simple\nExecStart=/bin/sleep infinity\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n`
-        fs.writeFileSync(keepalivePath, content, 'utf-8')
-        ctx.logger?.info?.('[supervisor] dsh-web-keepalive.service installed')
-      } catch (e: any) {
-        ctx.logger?.warn?.(`[supervisor] keepalive install failed: ${e?.message ?? String(e)}`)
-        return
-      }
-    }
-    // Try to enable linger + enable/start units best-effort (may need sudo for linger, ignore failure)
-    try {
-      const { execSync } = require('node:child_process') as typeof import('node:child_process')
-      const username = (() => { try { return os.userInfo().username } catch { return process.env.USER || process.env.LOGNAME || '' } })()
-      const lingerPath = username ? `/var/lib/systemd/linger/${username}` : ''
-      if (lingerPath && !fs.existsSync(lingerPath)) {
-        try { execSync(`loginctl enable-linger ${username} 2>/dev/null || true`, { timeout: 3000, stdio: 'ignore' }) } catch {}
-      }
-      try { execSync('systemctl --user daemon-reload 2>/dev/null || true', { timeout: 3000, stdio: 'ignore' }) } catch {}
-      try { execSync('systemctl --user enable dsh-web-keepalive.service 2>/dev/null || true', { timeout: 3000, stdio: 'ignore' }) } catch {}
-      try { execSync('systemctl --user start dsh-web-keepalive.service 2>/dev/null || true', { timeout: 3000, stdio: 'ignore' }) } catch {}
-      // Also ensure dsh-web + supervisor are enabled (in case user installed plugin but never ran install-systemd.sh)
-      try { execSync('systemctl --user enable dsh-web.service dsh-web-supervisor.service 2>/dev/null || true', { timeout: 3000, stdio: 'ignore' }) } catch {}
-    } catch {}
-  } catch {}
 }
 
 /**
@@ -246,8 +168,6 @@ export function apply(ctx: any, config: SupervisorPluginConfig = {}): void {
   // The whole body is wrapped: per AGENTS.md, apply() must never throw
   // synchronously or let a rejected promise escape, no matter what fails.
   try {
-    try { ensureSystemdKeepalive(ctx) } catch {}
-
     whenServicesActive(ctx, ['skills'], (scoped) => {
       const skills: any = scoped.get?.('skills') ?? scoped.skills
       if (!skills?.registerProvider) return
@@ -274,13 +194,7 @@ export function apply(ctx: any, config: SupervisorPluginConfig = {}): void {
       } catch (e: any) {
         try { scoped.logger?.warn?.(`[supervisor] repair-preset tool effect failed: ${e?.message ?? String(e)}`) } catch {}
       }
-    })
 
-    // RPC registration must wait for the `connection` fiber (DSH 0.2.x resolves
-    // `owner.webServer` on that fiber): registering inline at apply() time
-    // silently skips when `connection` is not active yet and the route stays
-    // unregistered (HTTP 405).
-    whenServicesActive(ctx, ['connection'], (scoped) => {
       try {
         scoped.effect(() => registerSessionHealthService(scoped, config), 'supervisor:session-health')
       } catch (e: any) {
