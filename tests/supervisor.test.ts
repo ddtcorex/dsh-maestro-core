@@ -148,6 +148,7 @@ describe('caller restart-request handling', () => {
       bootGraceMs: 180_000,
       readRestartRequest: () => marker,
       clearPlannedRestart: cleared,
+      writeOutcome: vi.fn(),
     } as any)
     await supervisor.tick()
     await vi.advanceTimersByTimeAsync(6000)
@@ -185,6 +186,7 @@ describe('caller restart-request handling', () => {
       bootGraceMs: 180_000,
       readRestartRequest: () => ({ ts: Date.now(), ttl: 180_000, callerSessionId: 'proj/s-1' }),
       clearPlannedRestart: () => { throw new Error('disk error') },
+      writeOutcome: vi.fn(),
     } as any)
     await supervisor.tick()
     await vi.advanceTimersByTimeAsync(6000)
