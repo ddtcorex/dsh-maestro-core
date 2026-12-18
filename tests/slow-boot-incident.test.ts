@@ -7,7 +7,6 @@ vi.mock('../src/host/config.js', () => ({
   readSupervisorConfig: async () => ({
     bootGraceMs: 180_000,
     pollTimeoutMs: 20_000,
-    downThreshold: 3,
     degradedThreshold: 5,
     intervalMs: 3_000,
   }),
@@ -77,7 +76,6 @@ describe('slow-boot double-restart incident (2026-09-13)', () => {
       // marker must be modelled as absent: the freshness gate is what has to
       // hold the counters, not the marker.
       checkPlannedRestart: () => false,
-      isPlannedRestartActive: async () => false,
     } as any)
     // 2 minutes at the daemon's 3s interval → 40 polls, all inside the boot grace.
     for (let i = 0; i < 40; i++) await s.tick()

@@ -3,7 +3,7 @@ import { pollHealth } from './health-poller.js'
 import * as path from 'node:path'
 import * as os from 'node:os'
 import { resolveHarnessRoot } from './paths.js'
-import { checkPlannedRestart, readRestartRequest, clearPlannedRestart } from './restart-guards.js'
+import { readRestartRequest } from './restart-guards.js'
 import { readSupervisorConfig } from './config.js'
 
 export async function runCli(args: string[]): Promise<void> {
@@ -56,8 +56,7 @@ Commands:
       },
       restartWeb: async () => {
         // One implementation of the single-boot restart: marker (TTL = boot
-        // budget) → boot.lock → serialized systemd start → direct-node nohup
-        // only on hosts where the unit does not exist (D4/D5).
+        // budget) → boot.lock → serialized systemd start.
         const { performSingleBootRestart, DEFAULT_BOOT_GRACE_MS } = await import('./restart-web.js')
         let grace = DEFAULT_BOOT_GRACE_MS
         try {
@@ -68,22 +67,8 @@ Commands:
         if (!res.restarted) console.log(`[supervisor] restart skipped: ${res.reason ?? 'boot lock held'}`)
       },
       notify: async (msg) => console.log(`[notify] ${msg}`),
-      isPlannedRestartActive: () => checkPlannedRestart(),
-      // dsh_web_restart marker ownership: the daemon acts on the marker. After
-      // the restart, scan recent session logs for torn tails (an in-flight
-      // session truncated by the restart) and report; the marker is cleared in
-      // the supervisor's own finally block and again here as a safety net.
+      // dsh_web_restart marker ownership: the daemon acts on the marker.
       readRestartRequest: () => readRestartRequest(),
-      onRestartRequestHandled: async () => {
-        const { scanSessions } = await import('./scan.js')
-        const res = await scanSessions(path.join(os.homedir(), '.dsh'), { withinMs: 10 * 60 * 1000 }).catch(() => ({ scanned: 0, torn: [] }))
-        if (res.torn.length) {
-          console.log(`[supervisor] post-self-restart scan: ${res.torn.length} torn session log(s)`)
-        } else {
-          console.log('[supervisor] post-self-restart scan: clean')
-        }
-        void clearPlannedRestart()
-      },
     })
     await supervisor.start()
     // keep process alive

@@ -2,19 +2,19 @@
 
 Supervisor for DSH Web resilience, together with the settings store, the Maestro settings card and the tool guard that used to be separate packages.
 
-Runs **outside** the `pnpm → sh → node` tree (systemd daemon) to survive tree crashes, plus **inside** `dsh web` as a host+client Cordis plugin for session-log health, restart tools and browser auto-reload. Session auto-resume comes from `@deepseek-ai/dsh-session-auto-resume`.
+Runs **outside** the `pnpm → sh → node` tree (systemd daemon) to survive tree crashes, plus **inside** `dsh web` as a host+client Cordis plugin for session-log health, restart tools and browser auto-reload. Systemd owns crash restarts; session auto-resume comes from `@deepseek-ai/dsh-session-auto-resume`.
 
-- **Daemon:** Polls `:3080` every 3s, restarts on crash (`debounce 60s`, `flock` lock), writes `report-<ts>.md` (health + `git diff` + log tail), and notifies via Telegram (loose, never blocks).
-- **Host plugin:** Session-log health scan over the loopback `/dsh-maestro-supervisor-session-health` channel, restart and dry-boot tools, the settings store and the tool guard.
-- **Client plugin:** Hybrid auto-reload — `fetch HEAD /` polling 1s on `offline`/`WebSocket close`/`visibilitychange` → `200` → `location.reload()`. Served as a `window.__ModuleLoader__.load` bundle registered through `dsh.client` and fetched from the per-boot combined URL `plugins/??@ddtcorex/dsh-maestro-core/client.js&rev=<hash>` that the root HTML boot payload lists.
+- **Daemon:** Polls `:3080` every 5000 ms by default, detects degraded logs, hands off `dsh_web_restart` requests, writes `report-<ts>.md` (health + `git diff` + log tail), and notifies via Telegram (loose, never blocks). Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
+- **Host plugin:** Session-log health tool, restart and dry-boot tools, the settings store and the tool guard.
+- **Client plugin:** Hybrid auto-reload — `fetch HEAD /manifest.webmanifest` polling 1s on `offline`/`WebSocket close`/`visibilitychange` → `200` → `location.reload()`. Served as a `window.__ModuleLoader__.load` bundle registered through `dsh.client` and fetched from the per-boot combined URL `plugins/??@ddtcorex/dsh-maestro-core/client.js&rev=<hash>` that the root HTML boot payload lists.
 
 ## Modules
 
-One package, four host rows and one client bundle.
+One package, three host rows and one client bundle.
 
 | Module | Source | Row id | Channel | What it does |
 |---|---|---|---|---|
-| Supervisor | `src/host/*.ts` | `maestro-supervisor` | `/dsh-maestro-supervisor-session-health` (loopback-reachable) | Crash polling, restart on crash, session-log health, auto-reload |
+| Supervisor | `src/host/*.ts` | `maestro-supervisor` | — | Degraded-log detection, restart-request hand-off, reports, session-log health, auto-reload |
 | Store | `src/host/store/` | — | — | The namespaced `settings.json` every other module reads and writes |
 | Config | `src/host/config/` | `maestro-config` | `/dsh-maestro-config` | `maestroConfig` service over the store, backing the Maestro settings card |
 | Guard | `src/host/guard/` | `dsh-maestro-guard` | `/dsh-maestro-guard` | Rule classification, the approval gate and its journal |
@@ -34,13 +34,12 @@ Host tools registered with `ctx.tools.register`:
 | `dsh_web_dryboot` | supervisor | Dry-boot on an ephemeral port with an isolated `DSH_HOME` |
 | `dsh_web_gc` | supervisor | Preview, then reap, verified dry-boot orphans |
 | `maestro_session_health` | supervisor | Session-log health scan (re-encode or quarantine) |
-| `maestro_repair_session_preset` | supervisor | Re-link an agent that joined no preset |
 | `maestro_guard_status`, `maestro_guard_stats`, `maestro_full_scan` | guard | Guard state, counters and a full rule scan |
 
 ## Requirements
 
-- Node.js `^22.19.0 || >=24.0.0` and pnpm 11+. A shell that defaults to Node 20 fails with `No such built-in module: node:sqlite`; put a Node 22 `bin` first on `PATH` before running `dsh` or `pnpm`.
-- DSH 0.1.x through 0.3.x (peer ranges admit both lines and stop below 0.4.0).
+- Node.js `^24.22.3 || >=26.13.1` and pnpm 11+.
+- DSH 0.3.x only: `engines.dsh` and the `@deepseek-ai/dsh-client-*` peers are `>=0.3.0-0 <0.4.0-0`, and the cordis peer is `~4.2.0`.
 
 ## Install
 
@@ -51,9 +50,9 @@ dsh plugin --profile web add @ddtcorex/dsh-maestro-core
 ```
 
 The package ships its own `cordis.patch.yml`, applied automatically. It includes a
-`connection` entry that declares `webServer`, which DSH 0.2.x needs before
-`rpc.handle` can register a channel. Do not copy it into the profile patch, and do not
-add the rows by hand (duplicate ids crash the loader). Restart `dsh web` after install.
+`connection` entry that declares `webServer` for the `/dsh-maestro-config` channel
+registration. Do not copy it into the profile patch, and do not add the rows by hand
+(duplicate ids crash the loader). Restart `dsh web` after install.
 
 To get an exact release instead of whatever the package manager resolves, pin it:
 `dsh plugin --profile web add @ddtcorex/dsh-maestro-core@<version>`.
@@ -90,7 +89,7 @@ DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0 &
 
 This exact failure class caused `dsh web` outages on 2026-08-27 (missing `lib/index.js`). See `AGENTS.md` Conventions.
 
-### Systemd daemon (optional, for crash detection outside the tree)
+### Systemd daemon (optional; degraded-log detection and restart-request hand-off outside the tree)
 
 ```bash
 bash packages/dsh-maestro-core/scripts/install-systemd.sh
@@ -105,33 +104,33 @@ The template leaves `Environment=TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` commente
 To run without systemd (foreground, for debugging):
 
 ```bash
-node packages/dsh-maestro-core/lib/index.js daemon   # poll every 3s
+node packages/dsh-maestro-core/lib/index.js daemon   # poll every 5000 ms by default
 node packages/dsh-maestro-core/lib/index.js status
 ```
 
 ## Configuration
 
-The standalone daemon reads `intervalMs`, `downThreshold`, `degradedThreshold` and `bootGraceMs` from `~/.dsh/.supervisor/config.json`, with overrides from the Maestro settings card. Interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume`, so this package has no resume window or resume toggle.
+The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from the `supervisor` domain of the shared store (`<DSH_HOME>/dsh-maestro-config/settings.json`). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume`, so this package has no resume window or resume toggle.
 
 ## CLI
 
 ```bash
 node packages/dsh-maestro-core/lib/index.js --help
 node packages/dsh-maestro-core/lib/index.js status
-node packages/dsh-maestro-core/lib/index.js daemon   # poll 3s, debounce 60s
+node packages/dsh-maestro-core/lib/index.js daemon   # poll every 5000 ms by default, debounce 60s
 node packages/dsh-maestro-core/lib/index.js boot-guard acquire|release --pid <pid>   # boot.lock + boot-boundary, used by the safe-restart script
 ```
 
-The CLI has no `logs` or `rollback` command: rollback runs inside the daemon, and reports are files under `~/.dsh/.supervisor/reports/`.
+The CLI has no `logs` command; reports are files under `~/.dsh/.supervisor/reports/`.
 
-## RPC (reachable from loopback, `connection.isLoopback`)
+## RPC
 
-The only loopback channel this plugin registers is `/dsh-maestro-supervisor-session-health`. It runs the session-log health check with repair on and quarantine off, mirroring the safe-restart pre-flight. Session resume is owned upstream by `@deepseek-ai/dsh-session-auto-resume`.
+`/dsh-maestro-config` is a connection RPC channel (`connection.rpc.handle`, loopback-reachable) serving the `guard`, `guardBlacklist` and `supervisor` domains. `/dsh-maestro-guard` is declared by its row alone and answers through the DSH approval prompt. The supervisor registers no session-health RPC channel: session-health runs as the `maestro_session_health` tool and the safe-restart pre-flight, and the restart tools hand off through the restart-request marker. Session resume is owned upstream by `@deepseek-ai/dsh-session-auto-resume`.
 
 ## Auto-Reload Details (Hybrid)
 
-- **Client** (`src/client/auto-reload.ts`, `lib/client.js` via `window.__ModuleLoader__.load`): `ctx.effect` hooks `WebSocket` (patches `window.WebSocket` to catch `close` for same-origin DSH ws), `offline`/`online`, `visibilitychange` → `setInterval(fetch HEAD / 1s)` when down → `200` → `location.reload()` (once, `reloading` guard). Also checks `HEAD /` on load in case the page was opened while down.
-- **Host** (`supervisor.ts` `pollHealth` 3s + `notify`): health check + restart + notify is the host half; together with client polling they cover manual, supervisor, and systemd restarts without `F5`. No extra host push channel needed. Client polling is primary, host health is secondary; the `window.__ModuleLoader__` bundle is registered through `ClientModuleRegistry` (`dsh.client` + `exports["./client"]`) and served from the combined `plugins/??` URL listed in the boot payload, never from a per-package `/plugins/<package>/client.js` path.
+- **Client** (`src/client/auto-reload.ts`, `lib/client.js` via `window.__ModuleLoader__.load`): `ctx.effect` hooks `WebSocket` (patches `window.WebSocket` to catch `close` for same-origin DSH ws), `offline`/`online`, `visibilitychange` → `setInterval(fetch HEAD /manifest.webmanifest 1s)` when down → `200` → `location.reload()` (once, `reloading` guard). Also checks `HEAD /manifest.webmanifest` on load in case the page was opened while down.
+- **Host** (`supervisor.ts` `pollHealth`, default 5000 ms + `notify`): degraded-log detection, reports and notifications are the host half; together with client polling they cover manual and systemd restarts without `F5`. Client polling is primary, host health is secondary; the `window.__ModuleLoader__` bundle is registered through `ClientModuleRegistry` (`dsh.client` + `exports["./client"]`) and served from the combined `plugins/??` URL listed in the boot payload, never from a per-package `/plugins/<package>/client.js` path.
 
 ## Verification
 
@@ -150,9 +149,12 @@ grep -o 'window.location.reload' packages/dsh-maestro-core/lib/client.js | wc -l
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/manifest.webmanifest  # 200; a cookie-less GET / mints a device credential
 ```
 
-The session-health channel is connection RPC, reached over the DSH WebSocket: an HTTP `POST`
-to its path answers `401` on `:3080` and `404` on `:3082`, so it is no probe. The safe-restart
-pre-flight prints the scan result (`[session-health] fixed=0 quarantined=0 remaining=0`).
+Session-health is a maestro tool and the safe-restart pre-flight, not an RPC channel.
+The safe-restart pre-flight prints the scan result
+(`[session-health] fixed=0 quarantined=0 remaining=0`), counts dangling open turns
+through the generation-aware `session-turns` helper (newest log generation per session,
+`.zstd` decoded with `node:zlib`, 5-minute window), and probes `:3080/manifest.webmanifest`
+for readiness.
 
 ## Troubleshooting
 
@@ -163,7 +165,7 @@ pre-flight prints the scan result (`[session-health] fixed=0 quarantined=0 remai
 | `EADDRINUSE` on a fixed port of `dsh web` | A previous `dsh web` still holds the listener tree: `:3080` (LAN proxy), `:3081` (public proxy), `:3082` (raw webserver); `:3000` is unbound | `ss -tlnp | grep -E ':308[012]'` → pid, hand the restart to the human or `dsh_web_restart`; never kill a live session's process yourself, and never `pkill -f "dsh web"`, it kills the invoking shell. |
 | `uses .jsonl but backend is zstd` | Hand-written `session.jsonl` while backend is `zstd` | Use `zstd -c plain.jsonl > session.jsonl.zstd` or `JsonlSessionPersistence` API. Never hand-write opposite encoding — `listArtifacts` checks every project dir on boot and one stray file blocks all of `dsh web`. |
 | `first frame is not exactly one header line` | zstd without `type: session` header | Use `toHeaderLine` + `compressZstdFrame(header)` + `compressZstdFrame(body)` as in `encodeMaterialization`. |
-| Page does not reload after restart | `lib/client.js` not served or browser cache | `curl .../client.js | grep -c "window.location.reload"` → 2, hard refresh `Ctrl+Shift+R`, check `window.__ModuleLoader__` in console. Client polls `HEAD /` 1s on `offline`/`WS close`. |
+| Page does not reload after restart | `lib/client.js` not served or browser cache | `curl .../client.js | grep -c "window.location.reload"` → 2, hard refresh `Ctrl+Shift+R`, check `window.__ModuleLoader__` in console. Client polls `HEAD /manifest.webmanifest` 1s on `offline`/`WS close`. |
 
 ## Known Issues
 
@@ -179,7 +181,7 @@ pnpm --dir packages/dsh-maestro-core test
 pnpm --dir packages/dsh-maestro-core build
 ```
 
-For daemon changes: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert `report` + `rollback`.
+For daemon changes: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert a degraded report and notification.
 
 ## Telegram
 

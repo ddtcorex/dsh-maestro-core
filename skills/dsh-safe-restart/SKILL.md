@@ -124,7 +124,7 @@ touch the live process:
 - `dsh_web_restart_status` (no params) — reads the calling session's restart
   outcome: `pending` until the daemon swaps, then `ok`/`failed` with
   `oldPid`/`newPid`/`httpStatus`. `dsh_web_restart` itself now returns
-  `{ ok, detail, oldPid, intentPath }` — quote all four when reporting. Its
+  `{ ok, detail, oldPid }` — quote all three when reporting. Its
   `detail` also carries the supervisor-daemon verdict and the real swap budget
   (see "Budget the turn, not the tool call").
 

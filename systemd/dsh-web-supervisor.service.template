@@ -1,5 +1,5 @@
 [Unit]
-Description=DSH Web Supervisor — auto-rollback for dsh web crashes
+Description=DSH Web Supervisor — degraded-log detection, restart requests and reports
 After=network.target dsh-web.service
 Wants=dsh-web.service
 
@@ -11,7 +11,7 @@ ExecStart=/bin/bash -c 'export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] &&
 Restart=always
 RestartSec=2
 Environment=DSH_HOME=%h/.dsh
-# The daemon's nohup fallback and debug-agent dry-boot launch dsh through DSH_BIN.
+# The daemon's dry-boot gate launches dsh through DSH_BIN.
 Environment=DSH_BIN=%h/.local/share/dsh/current/bin/dsh
 # Optional Telegram — loose mode: set these if you want Telegram alerts, otherwise daemon logs only
 # Environment=TELEGRAM_BOT_TOKEN=your_bot_token

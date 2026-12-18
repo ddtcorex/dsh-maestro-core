@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtemp, rm, stat, readFile, readdir, writeFile, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { load, get, set, onChange, resetForTests } from '../../src/host/store/index.js'
+import { load, get, set, resetForTests } from '../../src/host/store/index.js'
 
 let home: string
 
@@ -74,16 +74,6 @@ describe('config-lib store basics', () => {
     for (let i = 0; i < 10; i++) {
       expect(await get(`dom${i}`, { dshHome: home })).toEqual({ i })
     }
-  })
-
-  it('onChange fires per set() with the written domain name', async () => {
-    const seen: string[] = []
-    const off = onChange((d) => seen.push(d))
-    await set('review', { model: 'm1' }, { dshHome: home })
-    await set('gitlab', { baseUrl: 'u' }, { dshHome: home })
-    off()
-    await set('tunnel', { hostname: 'z' }, { dshHome: home })
-    expect(seen).toEqual(['review', 'gitlab'])
   })
 
   it('explicit dshHome wins over DSH_HOME env over real home', async () => {

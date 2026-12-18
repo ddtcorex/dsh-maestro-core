@@ -2,15 +2,6 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
 
-// Kills the stale pid holding :3080 before a restart (EADDRINUSE recovery).
-// `ss -tlnp` without a port filter matches every listening process on the host,
-// so an unfiltered call would also kill unrelated services (redis, php-fpm, ssh, ...).
-// Filtering `ss` itself to the dsh-web port is both correct and sufficient.
-export function buildKillStalePortsCommand(ports: number[] = [3080]): string {
-  const filter = ports.map(p => `sport = :${p}`).join(' or ')
-  return `pids=$(ss -tlnp '( ${filter} )' 2>/dev/null | sed -n 's/.*pid=\\([0-9]*\\).*/\\1/p' | sort -u); if [ -n "$pids" ]; then echo "[supervisor] killing stale pids $pids"; kill $pids 2>/dev/null || true; sleep 2; fi`
-}
-
 /**
  * Sentinel appended to dsh-web.log immediately before a supervised restart.
  *
@@ -61,8 +52,17 @@ export function plannedRestartPath(): string {
 
 export function writePlannedRestart(ttlMs = 30000): void {
   const p = plannedRestartPath()
+  // Rewriting a fresh restart request as a planned restart keeps the caller
+  // identity, so pending status and the in-flight guard survive the grace.
+  const prior = readRestartRequest()
+  const body: RestartRequest = { ts: Date.now(), ttl: ttlMs }
+  if (prior?.callerSessionId) {
+    body.callerSessionId = prior.callerSessionId
+    if (prior.reason !== undefined) body.reason = prior.reason
+    if (prior.oldPid !== undefined) body.oldPid = prior.oldPid
+  }
   fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, JSON.stringify({ ts: Date.now(), ttl: ttlMs }), { mode: 0o600 })
+  fs.writeFileSync(p, JSON.stringify(body), { mode: 0o600 })
   try { fs.chmodSync(p, 0o600) } catch {}
   // The boundary belongs to the restart, not to the poller: every sanctioned
   // restart path already writes this marker first.

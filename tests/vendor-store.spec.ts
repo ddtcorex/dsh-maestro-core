@@ -34,7 +34,7 @@ describe('vendor-store', () => {
     const [header, ...rest] = readFileSync(file, 'utf8').split('\n')
     const body = rest.join('\n')
     expect(header).toBe(`// vendored from dsh-maestro-core store, sha256:${createHash('sha256').update(body).digest('hex')}`)
-    expect(body).toContain('export function onChange')
+    expect(body).not.toContain('export function onChange')
     expect(body).toContain('export async function readFlat')
     expect(body).not.toContain("from './index.js'")
   })
@@ -44,7 +44,7 @@ describe('vendor-store', () => {
     const body = readFileSync(vendorInto(dir), 'utf8').split('\n').slice(1).join('\n')
     // index.ts and legacy.ts concatenated, with the cross-file import dropped
     // because its symbols are already in scope.
-    expect(body).toContain('export function onChange')
+    expect(body).not.toContain('export function onChange')
     expect(body).toContain('export async function writeLegacyPatch')
     expect(body.match(/^import /gm)?.length ?? 0).toBeGreaterThan(0)
   })

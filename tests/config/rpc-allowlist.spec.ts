@@ -66,7 +66,7 @@ describe('/dsh-maestro-config domain allowlist', () => {
   it('owned domains still work', async () => {
     const { handler } = await boot()
     for (const d of ['guard', 'guardBlacklist', 'supervisor']) {
-      const patch = d === 'guardBlacklist' ? { patterns: ['a'] } : d === 'guard' ? { publishBlocked: true } : { intervalMs: 123 }
+      const patch = d === 'guardBlacklist' ? { patterns: ['a'] } : d === 'guard' ? { rules: { 'git.push.protected': 'ask' } } : { intervalMs: 123 }
       expect((await handler('set', { domain: d, patch })).ok).toBe(true)
       expect((await handler('get', { domain: d })).value).toEqual(patch)
     }
@@ -75,7 +75,7 @@ describe('/dsh-maestro-config domain allowlist', () => {
 
   it('guard writes through the RPC are still validated', async () => {
     const { handler } = await boot()
-    await expect(handler('set', { domain: 'guard', patch: { publishBlocked: 'nope' } })).rejects.toThrow(/validation failed/)
+    await expect(handler('set', { domain: 'guard', patch: { rules: { 'git.push.protected': 'bogus' } } })).rejects.toThrow(/validation failed/)
   })
 
   it('rejects prototype-style domain names', async () => {

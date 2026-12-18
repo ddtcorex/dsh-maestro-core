@@ -4,17 +4,17 @@
 
 ## Purpose
 
-This repository is **dsh-maestro-core**: the DSH Web resilience supervisor plus the settings store, the Maestro settings card and the tool guard, all shipped as one package with one client bundle. The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-core` name; the previous `dsh-maestro-supervisor` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`) and in the RPC channel names, which are wire protocol and did not change. See `## Modules`.
+This repository is **dsh-maestro-core**: the DSH Web resilience supervisor plus the settings store, the Maestro settings card and the tool guard, all shipped as one package with one client bundle. The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-core` name; the previous `dsh-maestro-supervisor` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`). See `## Modules`.
 
 Supervisor for DSH Web resilience — three cooperating layers:
 
-1. **Standalone daemon** (`dsh-web-supervisor` binary, systemd `dsh-web-supervisor.service`): runs **outside** the `pnpm → sh → node` tree so it survives tree crashes. Polls `:3080` every 3s, restarts on crash, writes `report-<ts>.md`, and optionally notifies via Telegram.
-2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to serve the session-health RPC, register restart and dry-boot tools, own the settings store and deny self-kill shell commands. It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
-3. **In-tree client plugin** (`src/client/auto-reload.ts`): runs **in the browser**. Hybrid auto-reload polls `HEAD /` when the server is down (offline/WebSocket close) and reloads as soon as `200`. Host health polling is the secondary half. Survives `dsh web` restarts without manual `F5`.
+1. **Standalone daemon** (`dsh-web-supervisor` binary, systemd `dsh-web-supervisor.service`): runs **outside** the `pnpm → sh → node` tree so it survives tree crashes. Polls `:3080` every 5000 ms by default, detects degraded logs, handles `dsh_web_restart` request hand-offs, writes `report-<ts>.md`, and optionally notifies via Telegram. Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
+2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to register the session-health, restart and dry-boot tools, own the settings store and deny self-kill shell commands. It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
+3. **In-tree client plugin** (`src/client/auto-reload.ts`): runs **in the browser**. Hybrid auto-reload polls `HEAD /manifest.webmanifest` when the server is down (offline/WebSocket close) and reloads as soon as `200`. Host health polling is the secondary half. Survives `dsh web` restarts without manual `F5`.
 
-Names by boundary: npm package `@ddtcorex/dsh-maestro-core`; binary `dsh-web-supervisor`; Cordis row `maestro-supervisor`; RPC channel `/dsh-maestro-supervisor-session-health` (reachable from loopback). The daemon itself is **not** a Cordis plugin, it is a standalone daemon (see `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md`). The host+client plugins are the one deliberate in-tree exception, see `## Conventions`.
+Names by boundary: npm package `@ddtcorex/dsh-maestro-core`; binary `dsh-web-supervisor`; Cordis row `maestro-supervisor`; RPC channel `/dsh-maestro-config` (loopback connection RPC). The daemon itself is **not** a Cordis plugin, it is a standalone daemon (see `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md`). The host+client plugins are the one deliberate in-tree exception, see `## Conventions`.
 
-Part of the Maestro Harness suite. See spec for Phase 2 (loader isolation) and Phase 3 (deterministic debug auto-fix, NO LLM, plus Telegram). Interrupted sessions are resumed by the upstream bundle in the `web` profile.
+Part of the Maestro Harness suite. The supervisor never calls a model. Interrupted sessions are resumed by the upstream bundle in the `web` profile.
 
 ### Absorbed repositories
 
@@ -26,41 +26,41 @@ Part of the Maestro Harness suite. See spec for Phase 2 (loader isolation) and P
 ┌─ Host (Node, isolate) ──────────────────┐     ┌─ Client (Browser) ──────────────┐
 │  daemon (systemd, outside tree)          │     │  auto-reload.ts (poll + WS)    │
 │   pollHealth() -> supervisor.tick()      │     │   offline/online/WS close ->   │
-│   restart on crash                       │     │   setInterval HEAD / 1s ->     │
-│   report + notify                        │     │   200 -> location.reload()     │
+│   degraded-log detection + hand-off      │     │   setInterval HEAD manifest    │
+│   report + notify                        │     │   1s -> 200 -> reload()        │
 │  ─────────────────────────────────────   │     │                                 │
 │  plugin.ts (inside tree)                 │◄───►│  dsh.client inject runtime      │
-│   session-health RPC                     │     │   window.__ModuleLoader__.load  │
-│   restart and dry-boot tools             │     └─────────────────────────────────┘
-│   settings store and tool guard          │
-│  RPC /dsh-maestro-supervisor-session-    │     Session resume is owned by the
-│    health (loopback)                     │     upstream web-profile bundle
-└──────────────────────────────────────────┘
+│   session-health, restart, dry-boot tools│     │   window.__ModuleLoader__.load  │
+│   settings store and tool guard          │     └─────────────────────────────────┘
+│  /dsh-maestro-config (connection RPC)    │
+└──────────────────────────────────────────┘     Session resume is owned by the
+                                                 upstream web-profile bundle
 ```
 
-* **Daemon ↔ Web:** the daemon owns crash detection and restart, and never blocks on notifier. The in-tree plugin serves `/dsh-maestro-supervisor-session-health` for the safe-restart pre-flight. Reachability is loopback because callers dial `127.0.0.1`, not because registration requests it: `connection.rpc.handle(channel, handler)` takes exactly two parameters and has no `authority` option (a third argument is silently ignored; loopback is reported by `connection.isLoopback`).
-* **Host ↔ Client:** Client polling is primary (works when host is down). Host `pollHealth` plus `notify` after `restartWeb` is the secondary half; there is no host push channel for resume.
-* **Sessions:** Stored at `~/.dsh/sessions/<projectKey>/<sessionId>/` as ONE log file named by Session format generation — `session.jsonl[.zstd]` for generation 0, `session.v<N>.jsonl[.zstd]` for every later generation (currently `session.v4.jsonl.zstd` on DSH 0.1.7-rc.1; the harness names it via `generationLogFilename(version, compression)`, and generations are unbounded). Older generations stay beside it as migration artifacts. Always resolve the log through `resolveSessionLogPath()` (`src/host/session-log-file.ts`) — never by literal filename. `projectKey` is `sha1(cwd)` humanized (`--home-kai-Work-htdocs-maestro-harness--`). Subagents have `origin: subagent`, `parentSession`, same storage.
+* **Daemon ↔ Web:** the daemon owns degraded-log detection, the `dsh_web_restart` request hand-off, reports and notifications, and never blocks on notifier; systemd owns crash restarts. Reachability of `/dsh-maestro-config` is loopback because callers dial `127.0.0.1`, not because registration requests it: `connection.rpc.handle(channel, handler)` takes exactly two parameters and has no `authority` option (a third argument is silently ignored; loopback is reported by `connection.isLoopback`).
+* **Host ↔ Client:** Client polling is primary (works when host is down). Host `pollHealth` plus `notify` is the secondary half; there is no host push channel for resume.
+* **Sessions:** Stored at `~/.dsh/sessions/<projectKey>/<sessionId>/` as ONE log file named by Session format generation — `session.jsonl[.zstd]` for generation 0, `session.v<N>.jsonl[.zstd]` for every later generation (currently `session.v4.jsonl.zstd`; the harness names it via `generationLogFilename(version, compression)`, and generations are unbounded). Older generations stay beside it as migration artifacts. Always resolve the log through `resolveSessionLogPath()` (`src/host/session-log-file.ts`) — never by literal filename. `projectKey` is `sha1(cwd)` humanized (`--home-kai-Work-htdocs-maestro-harness--`). Subagents have `origin: subagent`, `parentSession`, same storage.
 
 ## Layout
 
 - `src/host/index.ts`: CLI entry (`daemon|status|boot-guard`, plus `--help`)
 - `src/host/cli.ts` — argument parsing and command dispatch
 - `src/host/bin.ts` — daemon binary entry (`dsh-web-supervisor`), wires `Supervisor` and starts poll loop
-- `src/host/paths.ts` — shared `~/.dsh/.supervisor/**` path helpers (reports, lock, config, intents) + `resolveSupervisorPackageDir()` (walks up from this file to the package root, so `src/host/` and the built `lib/` both resolve it)
+- `src/host/paths.ts` — `resolveHarnessRoot()` (`MAESTRO_HARNESS_ROOT` env, else walk up for the workspace marker, else the package dir) and `resolveSupervisorPackageDir()` (walks up from this file to the package root, so `src/host/` and the built `lib/` both resolve it)
 - `src/host/daemon-freshness.ts` — in-tree supervisor-daemon freshness behind injectable probes (`mainPid`/`cmdline`/`startMs`/`newestLibMs`) → `fresh|stale|absent|unknown`, plus `describeDaemonState()`. The port of the bash helper's `supervisor_daemon_state`: `dsh_web_restart` reports the verdict at schedule time because an in-session agent can neither run the helper (self-kill guard) nor be trusted to remember the check. Read-only — it never signals the daemon.
-- `src/host/supervisor.ts`: `Supervisor` class: poll loop (3s), debounce (60s), rolling guard, crash restart, restart-request hand-off, deterministic debug-agent notifications and the boot lock. It has no session-resume RPC.
+- `src/host/supervisor.ts`: `Supervisor` class: poll loop (default 5000 ms), debounce (60 s), degraded-log detection and restart, restart-request hand-off, reports and notifications. It does not restart a down host (systemd does) and registers no RPC channel.
+- `src/host/restart-web.ts` — `performSingleBootRestart`: boot.lock → restart marker (TTL = boot budget) → `serializedSystemdRestart`; a failure propagates to the caller.
+- `src/host/restart-outcome.ts` — outcome sidecar under `<DSH_HOME>/.supervisor/outcomes/` (`writeRestartOutcome`/`readRestartOutcome`, 30-day retention), read by `dsh_web_restart_status`.
+- `src/host/dsh-launch.ts` — `resolveDshLaunch`: `DSH_BIN` through the current node, else the `dsh` binary on PATH; no source checkout.
 - `src/host/health-poller.ts` — `pollHealth()` with injectable `fetch/psAlive/logTail`; detects `ERR_MODULE_NOT_FOUND` / `assertChannel` / `unhandledRejection` / `EADDRINUSE`
 - `src/host/report.ts` — `writeReport()` → `~/.dsh/.supervisor/reports/report-<ts>.md` (health + git diff + log tail 200)
 - `src/host/notifier.ts` — Telegram bridge via `dsh-maestro-notifier` (swallow errors, never block restart)
-- `src/host/debug-agent.ts` — deterministic rule-based auto-fix + dry-boot transient detection (Phase 3; **NO LLM** — never calls a model), spawned on-demand on a crash report (max 3 attempts, cooldown)
-- `src/host/session-health.ts` — session-log health scan: re-encodes single-whole-file-frame logs to canonical multi-frame (data preserved), quarantines corrupt first frames; run as the `dsh-safe-restart` pre-flight + loopback RPC `/dsh-maestro-supervisor-session-health` (fzstd + `node:zlib.zstdCompressSync`, Node ≥22.15)
-- `src/host/preset.ts` — agent-preset composition: `resolveSessionPresetId()` (attached projection → persisted header → raw-log header), `makePresetSetup()` (the `setup` handed to `agents.resume`), `composedPresetId()` (the roster's authoritative `agentPresets.composedPreset` answer) and `repairAgentPreset()` (`agentPresets.recompose` for an agent that joined no preset)
-- `src/host/resume-tools.ts`: the manual `maestro_repair_session_preset` tool for a live agent that lost its preset tools after an upstream resume. There is no resume health tool or resume channel here.
-- `src/host/session-log-file.ts`: the single owner of "which file is a session's log": `resolveSessionLogPath(dir)` (newest generation in that dir wins; `.zstd` over plaintext within a generation) and `sessionLogGeneration(name)`. Generations are PARSED, never listed. A literal list goes blind at every harness bump (v3 on 2026-09-11, v4 on 2026-09-23). `session-health.ts` and `preset.ts` resolve through it.
-- `src/host/plugin.ts`: in-tree Cordis host plugin: empty top-level `inject`, an `apply()` that never throws, late services resolved in child fibers, the session-health RPC, the restart and repair tools, the self-kill guard and the settings store. Session resume is not implemented here.
-- `src/client/auto-reload.ts` — in-tree Cordis client plugin: `apply()` with `ctx.effect`, `fetch HEAD /` polling on `offline`/`WebSocket close`/`visibilitychange`, `window.location.reload()` on `200`. Built via `tsc -p tsconfig.client.json && node scripts/build-client.mjs` → `lib/client.js` (`window.__ModuleLoader__.load` wrapper).
-- `src/client/index.tsx` — the ONE composed client entry: `inject: ['slots','connection']` plus an `apply()` that calls `auto-reload` and `config` in a loop, each in its own `try`/`catch` so one failing surface cannot cost the others their registration.
+- `src/host/session-health.ts` — session-log health scan: re-encodes single-whole-file-frame logs to canonical multi-frame (data preserved), quarantines corrupt first frames; run as the `dsh-safe-restart` pre-flight and the `maestro_session_health` tool (fzstd + `node:zlib.zstdCompressSync`)
+- `src/host/session-log-file.ts`: the single owner of "which file is a session's log": `resolveSessionLogPath(dir)` (newest generation in that dir wins; `.zstd` over plaintext within a generation) and `sessionLogGeneration(name)`. Generations are PARSED, never listed. A literal list goes blind at every harness bump (v3 on 2026-09-11, v4 on 2026-09-23). `session-health.ts` and `session-turns.ts` resolve through it.
+- `src/host/session-turns.ts` — `countDanglingTurns`: generation-aware count of session logs modified in the last 5 minutes whose last `turn/start` has no later `turn/end`; used by `restart-dsh-web.sh`'s dangling-turn pre-flight.
+- `src/host/plugin.ts`: in-tree Cordis host plugin: empty top-level `inject`, an `apply()` that never throws, late services resolved in child fibers, the session-health, restart and dry-boot tools, the self-kill guard and the settings store. Session resume is not implemented here.
+- `src/client/auto-reload.ts` — in-tree Cordis client plugin: `apply()` with `ctx.effect`, `fetch HEAD /manifest.webmanifest` polling on `offline`/`WebSocket close`/`visibilitychange`, `window.location.reload()` on `200`. Built via `tsc -p tsconfig.client.json && node scripts/build-client.mjs` → `lib/client.js` (`window.__ModuleLoader__.load` wrapper).
+- `src/client/index.tsx` — the ONE composed client entry: `inject: ['slots','connection']` plus an `apply()` that calls `auto-reload` and `config` in a loop, each in its own `try`/`catch` so one failing surface cannot cost the other its registration.
 - `lib/` — gitignored build output. Generated; do not hand-edit, never commit. `lib/client.js` is the browser bundle, `lib/types/client/` for its d.ts (the only `declarationDir` in the build; host declarations land beside their js).
 - `scripts/build-client.mjs` — esbuild bundle of `src/client/index.tsx` into the `window.__ModuleLoader__.load` wrapper (react and the DSH platform modules stay external).
 - `scripts/vendor-store.mjs` — writes a consumer's embedded store copy (`<dir>/src/host/vendor/store.ts`) as one file with a `sha256` header; also exports `verifyVendored(file, sourceDir?)` for a consumer's drift test.
@@ -78,7 +78,7 @@ One package, three host rows and one client bundle. The four absorbed repositori
 
 | Row id | Source | Channel | Notes |
 |---|---|---|---|
-| `maestro-supervisor` | `src/host/*.ts` | `/dsh-maestro-supervisor-session-health` (loopback-reachable) | `name` is the package root; no Cordis `config:` block |
+| `maestro-supervisor` | `src/host/*.ts` | — | `name` is the package root; no Cordis `config:` block; tool registration only |
 | `dsh-maestro-guard` | `src/host/guard/` | `/dsh-maestro-guard` | Channel declared by the row only; guard answers through the harness approval prompt, it registers no `rpc.handle` |
 | `maestro-config` | `src/host/config/` | `/dsh-maestro-config` | `inject: ['connection','webServer']`, `config: {}` |
 
@@ -88,13 +88,11 @@ One package, three host rows and one client bundle. The four absorbed repositori
 
 ### Module: store (`src/host/store/`)
 
-The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size. A throwing `onChange` callback is logged with `console.warn` and never breaks a write or other listeners.
+The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
 
-- **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `onChange`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module — the guard validators live in `src/host/guard/validators.ts` and are imported for their side effect by the guard row. A write to an unregistered domain is accepted as-is, by design.
-- `store/legacy.ts` is the flat-key adapter (`DOMAIN_KEY_MAP`, `RUNTIME_KEYS`, `splitLegacyPatch`, `writeLegacyPatch`, `readFlat`). It is a **consumer** view for plugins that still read legacy flat keys; it imports `get`/`set`/`load` from `./index.js` and is vendored together with it.
-- **`onChange(cb)` fires for writes made by ANOTHER copy.** Because every plugin embeds its own copy, a listener must also hear a write that went through a different instance (or another process). While at least one listener exists the copy watches the file (`fs.watch`, debounced 50ms) and polls every 2s as a backstop; `checkExternal()` compares a JSON fingerprint per domain and fires once per changed or removed domain. `set()`/`unset()` refresh the fingerprint **before** firing their callbacks, so a local write never fires twice. The disposer is idempotent and the last one stops the watcher.
-- The watcher resolves `DSH_HOME` when it starts. A store pinned to an explicit `dshHome` opts out of notification and never fires.
-- `resetForTests()` stops the watcher and drops listeners.
+- **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module — the guard validators live in `src/host/guard/validators.ts` and are imported for their side effect by the guard row. A write to an unregistered domain is accepted as-is, by design.
+- `store/legacy.ts` is the flat-key adapter (`DOMAIN_KEY_MAP`, `RUNTIME_KEYS`, `splitLegacyPatch`, `writeLegacyPatch`, `readFlat`). It is a **consumer** view read by the vendored consumers (`dsh-maestro-remote`), not by core; it imports `get`/`set`/`load` from `./index.js` and is vendored together with it.
+- **There is no cross-copy change notification.** A write is visible to another copy (or process) on its next load; `resetForTests()` drops the memoized document.
 - The store's thrown messages still carry the `config-lib:` prefix. That is the name of a retired package, kept on purpose: consumers match on the text, and renaming a prefix that shipped is a breaking change, not a cleanup.
 
 ### Module: config (`src/host/config/`)
@@ -115,7 +113,7 @@ The consumer's import becomes `./vendor/store.js` and its dependency on a publis
 
 ## Configuration
 
-The standalone daemon reads `intervalMs`, `downThreshold`, `degradedThreshold` and `bootGraceMs` from `~/.dsh/.supervisor/config.json`. The Settings card can write the first two through `/dsh-maestro-config`. Session resume keys are no longer read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries the old keys loads without a boot error.
+The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from the `supervisor` domain of the shared store (`<DSH_HOME>/dsh-maestro-config/settings.json`). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Session resume keys are not read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries old keys loads without a boot error.
 
 `notifier` uses `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the environment or the systemd unit. The import is loose and never blocks a restart.
 
@@ -189,7 +187,7 @@ The template leaves `Environment=TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` commente
 To run without systemd (foreground, for debugging):
 
 ```sh
-node packages/dsh-maestro-core/lib/index.js daemon   # poll every 3s
+node packages/dsh-maestro-core/lib/index.js daemon   # poll every 5000 ms by default
 node packages/dsh-maestro-core/lib/index.js status
 node packages/dsh-maestro-core/lib/index.js boot-guard acquire|release --pid <pid>   # used by the safe-restart script
 ```
@@ -228,7 +226,7 @@ CLI:
 ```sh
 node lib/index.js --help
 node lib/index.js status
-node lib/index.js daemon   # poll every 3s, debounce 60s
+node lib/index.js daemon   # poll every 5000 ms by default, debounce 60s
 DSH_INTEGRATION=1 pnpm test -- tests/integration.test.ts  # needs real DSH web
 ```
 
@@ -243,16 +241,15 @@ DSH_INTEGRATION=1 pnpm test -- tests/integration.test.ts  # needs real DSH web
 
 ## Conventions
 
-- **Deterministic, no LLM** — supervisor never calls a model; decisions are rule-based (`http !=200` → down, log pattern → error). Debug auto-fix (Phase 3) is rule-based (`autoFixKnownPatterns` + dry-boot transient check) and is spawned on-demand on a crash report (max 3 attempts).
+- **Deterministic, no LLM** — the supervisor never calls a model; decisions are rule-based (`http !=200` → down, log pattern → degraded). Systemd `Restart=always` owns crash restarts; the daemon handles degraded-log detection, the `dsh_web_restart` request hand-off, reports and notifications.
 - **Daemon stays outside the tree** — the daemon (`bin.ts`/`supervisor.ts`/`health-poller.ts`/`restart-web.ts`, run via systemd) never adds a Cordis row or `cordis.patch.yml`; it must survive tree crashes. PID/port resolution via `ss -tlnp` + `resolve_tree()` like `dsh-safe-restart`.
 - **The host and client plugins (`plugin.ts`/`index.ts` + `client/auto-reload.ts`) are the one deliberate exception**: they run in-tree because they need `connection` (host) and `window`/`fetch`/`WebSocket` (client) context the daemon cannot reach. This is permitted only under two non-negotiable conditions:
   1. **`apply()` must never throw synchronously or let a rejected promise escape.** Every failure, expected or not, is logged and degraded rather than crashing the host. `tests/plugin.test.ts` pins that contract for a throwing RPC registration and a missing service.
   2. **Before this package is ever added to a live profile's `bundles`** (e.g. `~/.dsh/profiles/web/package.json`), `pnpm build` must succeed AND a dry-boot on an ephemeral port with an isolated `DSH_HOME` must pass, per the `dsh-safe-restart` skill. This is not optional guidance — it is the only defense against a *load-time* failure (a missing `lib/index.js`, a stale build), which no amount of in-code `try`/`catch` can catch. This exact failure class caused repeated `dsh web` outages on 2026-08-27 (see the workspace's `<workspace-root>/docs/reports/2026-08-27-dsh-web-outage-postmortem.md`).
 - **Injectable deps for testability**: `pollHealth`, `writeReport`, `restartWeb` and `notify` are constructor-injected; tests mock them and the real daemon wires to `health-poller`/`report`/`restart-web`.
-- **Debounce + restarting guard** — at most 1 restart per 60s, single `restarting` flag, `flock` on `~/.dsh/.supervisor/lock` for cross-process safety.
+- **Debounce + single-flight guard** — at most 1 degraded restart per 60 s, a single `restarting` flag, and `boot.lock` (`~/.dsh/.supervisor/boot.lock`, O_EXCL with PID liveness) for cross-process single-flight restarts.
 - **Never block on notifier** — Telegram failures are swallowed and retried. Daemon never blocks restart on `notify`.
-- **Client auto-reload is hybrid:** client polling (`HEAD /` 1s on `offline`/`WebSocket close`) is primary (works when host is down); host `pollHealth` + `notify` after `restartWeb` is secondary. Together they cover manual, supervisor, and systemd restarts without `F5`.
-- **Preset repair stays a manual tool.** `maestro_repair_session_preset` re-links a live agent whose preset tools were lost. The authoritative answer is `agentPresets.composedPreset(agent.ctx)`, never a tool count (see `## Known Issues`). Upstream resume owns activation; this package does not.
+- **Client auto-reload is hybrid:** client polling (`HEAD /manifest.webmanifest` 1s on `offline`/`WebSocket close`) is primary (works when host is down); host `pollHealth` degraded detection + `notify` is secondary. Together they cover manual and systemd restarts without `F5`.
 
 ## Dependency patterns
 
@@ -277,7 +274,7 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 - `pnpm verify` + `pnpm test` green before any success claim (a suite needing `DSH_INTEGRATION=1` stays skipped by default). `test -f lib/index.js && test -f lib/client.js` after build.
 - For daemon changes, manual ephemeral check: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert report + restart within 10s.
-- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm the repair tool registers in a session; the channel is connection RPC, so an HTTP `POST` to it proves nothing. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /` polling reloads the page without `F5`.
+- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm `maestro_session_health` registers in a session; `/dsh-maestro-config` is connection RPC over the DSH WebSocket, so an HTTP `POST` to it proves nothing. The safe-restart script's generation-aware dangling-turn check (`countDanglingTurns`) and its `:3080/manifest.webmanifest` probe are covered by `tests/session-turns.test.ts` and the script checks. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /manifest.webmanifest` polling reloads the page without `F5`.
 - `"$DSH_BIN" web --port 0` dry-boot must pass before adding to a live profile (see Conventions).
 
 ## Troubleshooting
@@ -289,19 +286,12 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 | `EADDRINUSE` on a dry-boot ephemeral port | Another process holds the ephemeral port (or a stale dry-boot orphan) | Run `dsh_web_gc` (preview, then `confirm:true`) to reap verified dry-boot orphans; for a live-tree collision pick another port. Never hardcode a PID, and never `pkill -f "dsh web"` (matches the invoking shell itself). |
 | `session artifact ... uses .jsonl but backend is zstd` | Manually created `session.jsonl` while backend is `zstd` | Use `zstd -c plain.jsonl > session.jsonl.zstd` or use `JsonlSessionPersistence` API (`create`/`append`) which writes header + `compressZstdFrame`. Never hand-write `session.jsonl` when `compression: zstd`. |
 | `corrupt Zstandard session log: first frame is not exactly one header line` | Hand-written zstd without `type: session` header (`version`, `id`, `createdAt`, `delegationDepth`) | Use `toHeaderLine` + `compressZstdFrame(header)` + `compressZstdFrame(body)` as in `encodeMaterialization`, or copy a real header via `zstd -d -c real.zstd \| head -n 1`. |
-| Page does not reload after `dsh web` restart | Client `lib/client.js` not served (missing `exports` or not built) or browser cache | Run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload; do not expect `/plugins/<package>/client.js` to answer, it 404s on current DSH. Then hard refresh `Ctrl+Shift+R` and check `window.__ModuleLoader__` in devtools console. Client polls `HEAD /` 1s on `offline`/`WebSocket close` — it needs `dsh.client` to be loaded. |
-| Daemon `reports` not written | `flock` on `~/.dsh/.supervisor/lock` failed | Check `cat ~/.dsh/.supervisor/supervisor.log`, `ls -l ~/.dsh/.supervisor/lock`. Daemon never blocks on notifier. |
+| Page does not reload after `dsh web` restart | Client `lib/client.js` not served (missing `exports` or not built) or browser cache | Run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload; do not expect `/plugins/<package>/client.js` to answer, it 404s on current DSH. Then hard refresh `Ctrl+Shift+R` and check `window.__ModuleLoader__` in devtools console. Client polls `HEAD /manifest.webmanifest` 1s on `offline`/`WebSocket close` — it needs `dsh.client` to be loaded. |
+| Daemon `reports` not written | `boot.lock` on `~/.dsh/.supervisor/boot.lock` held, or the health poll timed out | Check `~/.dsh/.supervisor/supervisor.log` and `ls -l ~/.dsh/.supervisor/boot.lock`. Daemon never blocks on notifier. |
 
 ## Known Issues
 
-- **A tool count is not a composition oracle.** Do not decide "this agent is
-  healthy" from `tools.schemas(...)` read out of band: measured 2026-09-14, a
-  plugin-side read returned the 76-tool deployment-global view even for a
-  perfectly healthy session, while the harness's own Tool inspect provider
-  (`ctx.tools.schemas(context.agent)`) resolved the same agent to its full set.
-  The authoritative question is `agentPresets.composedPreset(agent.ctx)`,
-  exposed as `composedPresetId()` in `preset.ts` and used by the manual repair tool.
-- **Session log names are generation-numbered, never enumerate them.** The harness writes the log as `session.jsonl[.zstd]` (generation 0) or `session.v<N>.jsonl[.zstd]`, chosen by `generationLogFilename(version, compression)` with an unbounded `N`. A literal list of names goes blind the moment the harness bumps the generation. `resolveSessionLogPath()` in `src/host/session-log-file.ts` parses the generation and picks the newest; `session-health.ts` and `preset.ts` resolve through it. When adding a caller, resolve, do not list.
+- **Session log names are generation-numbered, never enumerate them.** The harness writes the log as `session.jsonl[.zstd]` (generation 0) or `session.v<N>.jsonl[.zstd]`, chosen by `generationLogFilename(version, compression)` with an unbounded `N`. A literal list of names goes blind the moment the harness bumps the generation. `resolveSessionLogPath()` in `src/host/session-log-file.ts` parses the generation and picks the newest; `session-health.ts` and `session-turns.ts` resolve through it. When adding a caller, resolve, do not list.
 - **Manual `session.jsonl` vs `zstd`:** Hand-writing `session.jsonl` when the backend is `zstd` crashes the entire `dsh web` at `workspace` init (`encodingMismatch`). Always use the backend's `zstd` path and header (`type: session`) or the `dsh` CLI to create sessions. The workspace `listArtifacts` checks every project dir for opposite-encoding files on every boot — one stray file blocks all of `dsh web`.
 - **Port map:** `:3080` is the LAN proxy (PIN login), `:3081` the public proxy, `:3082` the raw `dsh web` webserver; `:3000` is unbound. Inspect owners with `ss -tlnp`, and never kill the process serving a live session. `pkill -f "dsh web"` matches the invoking shell itself, so never use it.
 - **Client `lib/client.js` must be `window.__ModuleLoader__.load`:** Plain `export function apply` from `tsc` is not enough; `scripts/build-client.mjs` wraps `.client-build` into the loader shape. If you add a new client file, add it under `src/client/` and ensure `tsconfig.client.json` includes it, then `pnpm build` (which runs the wrapper).

@@ -1,48 +1,25 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import * as os from 'node:os'
 
 /**
- * Resolve Maestro Harness root without hardcoding a machine-specific home path.
- * Priority: env > walk up from current file > cwd check > homedir fallback (last resort).
+ * Resolve the Maestro Harness root: env > walk up for the workspace marker >
+ * this package's own directory.
  */
 export function resolveHarnessRoot(): string {
   if (process.env.MAESTRO_HARNESS_ROOT) return process.env.MAESTRO_HARNESS_ROOT
-
-  // Walk up from this file's directory (works for both src and lib)
   try {
-    // In ESM, __dirname is not available; use import.meta.url if possible, else process.cwd()
-    // Fallback to file path heuristic: supervisor is at packages/dsh-maestro-core/{src,lib}
-    const candidates: string[] = []
-    // Try to derive from current working file via stack-relative: use process.argv[1] or cwd
-    // Most reliable: check common locations relative to this file
-    // For compiled lib: lib/paths.js -> ../../.. = maestro-harness
-    // For src: src/host/paths.ts -> ../../.. = maestro-harness
     const here = path.dirname(new URL(import.meta.url).pathname)
-    candidates.push(path.resolve(here, '../../..')) // lib -> maestro-harness
-    candidates.push(path.resolve(here, '../../../..')) // src/host -> maestro-harness
-    candidates.push(path.resolve(here, '../../../../..'))
-    candidates.push(process.cwd())
-
-    for (const c of candidates) {
+    let dir = here
+    for (let i = 0; i < 8; i++) {
       try {
-        if (fs.existsSync(path.join(c, 'deepseek-harness', 'package.json')) && fs.existsSync(path.join(c, 'packages', 'dsh-maestro-core', 'package.json'))) {
-          return c
-        }
+        if (fs.existsSync(path.join(dir, 'packages', 'dsh-maestro-core', 'package.json'))) return dir
       } catch {}
-    }
-    // Fallback to first candidate that exists
-    for (const c of candidates) {
-      if (fs.existsSync(c)) return c
+      const up = path.dirname(dir)
+      if (up === dir) break
+      dir = up
     }
   } catch {}
-
-  // Last resort: cwd
-  return process.cwd()
-}
-
-export function resolveDeepseekHarnessDir(): string {
-  return path.join(resolveHarnessRoot(), 'deepseek-harness')
+  return resolveSupervisorPackageDir()
 }
 
 /**
@@ -68,20 +45,4 @@ export function resolveSupervisorPackageDir(): string {
   // Fallback: one level above the dir this module was loaded from — `lib/` in
   // production, `src/host/` from vitest. Only used when the walk above fails.
   return path.resolve(here, '..')
-}
-
-/**
- * Read the shared settings document synchronously from the canonical store
- * path, `<dsh home>/dsh-maestro-config/settings.json` (`DSH_HOME` wins over
- * `~/.dsh`, matching the store). Returns `undefined` when the file is absent
- * or unreadable.
- */
-export function readSettingsDocSync(): any {
-  const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh')
-  const canonical = path.join(home, 'dsh-maestro-config', 'settings.json')
-  try {
-    return JSON.parse(fs.readFileSync(canonical, 'utf-8'))
-  } catch {
-    return undefined
-  }
 }

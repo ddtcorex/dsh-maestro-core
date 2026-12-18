@@ -6,12 +6,21 @@ import { guardValidator, guardBlacklistValidator } from '../../src/host/guard/va
 import { definedDomains, resetForTests, set } from '../../src/host/store/index.js'
 
 describe('guard validators', () => {
-  it('guard domain accepts valid toggles', () => {
-    const r = guardValidator.parse({ publishBlocked: true, gitProtection: { enabled: true, branches: ['master', 'main'] }, credentialPaths: ['~/.example/credentials.yaml'] })
+  it('guard domain accepts schema v2 fields', () => {
+    const r = guardValidator.parse({
+      rules: { 'git.push.protected': 'ask', 'secret.access': null },
+      protectedBranches: ['master', 'main'],
+      protectedPaths: [],
+      guardPaths: ['~/x'],
+      workingDirContainment: { enabled: true, spillReads: false },
+      journal: { enabled: true, allowCounters: false, retainDays: 30, retainFiles: 14 },
+    })
     expect(r.ok).toBe(true)
   })
-  it('guard domain rejects a non-boolean publishBlocked', () => {
-    expect(guardValidator.parse({ publishBlocked: 'yes' }).ok).toBe(false)
+  it('guard domain rejects invalid schema v2 fields', () => {
+    expect(guardValidator.parse({ rules: { 'git.push.protected': 'bogus' } }).ok).toBe(false)
+    expect(guardValidator.parse({ journal: { retainDays: 0 } }).ok).toBe(false)
+    expect(guardValidator.parse({ workingDirContainment: { enabled: 'yes' } }).ok).toBe(false)
   })
   it('guardBlacklist accepts patterns and placeholders', () => {
     const r = guardBlacklistValidator.parse({ patterns: ['example-project', 'example-project-large'], placeholders: { 'example-project': 'placeholder' } })
@@ -32,6 +41,6 @@ describe('guard module registers its domains', () => {
     await import('../../src/host/guard/index.js')
     resetForTests()
     expect(definedDomains()).toEqual(expect.arrayContaining(['guard', 'guardBlacklist']))
-    await expect(set('guard', { publishBlocked: 'nope' }, { dshHome: home })).rejects.toThrow(/validation failed for 'guard'/)
+    await expect(set('guard', { rules: { 'git.push.protected': 'bogus' } }, { dshHome: home })).rejects.toThrow(/validation failed for 'guard'/)
   })
 })

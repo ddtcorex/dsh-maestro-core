@@ -10,7 +10,6 @@ export interface MaestroConfigService {
   set(domain: string, patch: object): Promise<void>
   /** Deletes one top-level key of a domain; false when there was nothing to delete. */
   unset(domain: string, key: string): Promise<boolean>
-  onChange(cb: (domain: string) => void): () => void
 }
 
 /**
@@ -32,9 +31,6 @@ export function createMaestroConfigService(opts?: { dshHome?: string }): Maestro
     },
     async unset(domain, key) {
       return lib.unset(domain, key, libOpts)
-    },
-    onChange(cb) {
-      return lib.onChange(cb)
     },
   }
 }

@@ -11,9 +11,11 @@ import { registerRestartTool, isPluginTreeChanged, dryBootVerify, copyProfileFor
 let fakeHome = ''
 beforeEach(() => {
   fakeHome = mkdtempSync(join(tmpdir(), 'dsh-tool-home-'))
+  vi.stubEnv('DSH_HOME', fakeHome)
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 afterAll(() => {
   if (fakeHome) {
@@ -244,29 +246,6 @@ describe('registerRestartTool', () => {
       expect.objectContaining({ callerSessionId: 'proj/s-9' }), expect.any(Number))
   })
 
-  it('writes the intent sidecar with a flattened filename for slash-namespaced ids', async () => {
-    const registered: any[] = []
-    const ctx: any = {
-      tools: { register: (def: any) => { registered.push(def); return () => {} } },
-      logger: { info: () => {}, warn: () => {} },
-      get: () => undefined,
-    }
-    const deps = {
-      sessionIdOf: () => 'proj/abc',
-      dryBoot: async () => ({ ok: true, detail: '200' }),
-      writeRestartRequest: vi.fn(),
-    }
-    registerRestartTool(ctx, deps as any)
-    const t = registered.find(x => x.name === 'dsh_web_restart')
-    const result = await t.execute({ reason: 'plugin fixed' }, {})
-    expect(result.ok).toBe(true)
-    // 'proj/abc' must flatten to a single file — never a nested intents/proj/ dir.
-    const sidecar = join(fakeHome, '.dsh/.supervisor/intents/proj_abc.json')
-    expect(existsSync(sidecar)).toBe(true)
-    const j = JSON.parse(readFileSync(sidecar, 'utf8'))
-    expect(j.sessionId).toBe('proj/abc')
-    expect(j.reason).toBe('plugin fixed')
-  })
 })
 
 describe('dryBootVerify', () => {
@@ -279,27 +258,27 @@ describe('dryBootVerify', () => {
     // whose temp DSH_HOME is deleted underneath it.
     childKillMock.mockClear()
     spawnMock.mockReturnValue(fakeChild(null))
-    const okRes = await dryBootVerify(fakeHome, { timeoutMs: 10_000 })
+    const okRes = await dryBootVerify({ timeoutMs: 10_000 })
     expect(okRes.ok).toBe(true)
     expect(childKillMock).toHaveBeenCalledWith('SIGKILL')
 
     // Failure: the child exits nonzero before serving — killed and reported.
     childKillMock.mockClear()
     spawnMock.mockReturnValue(fakeChild(7))
-    const failRes = await dryBootVerify(fakeHome, { timeoutMs: 10_000 })
+    const failRes = await dryBootVerify({ timeoutMs: 10_000 })
     expect(failRes.ok).toBe(false)
     expect(failRes.detail).toMatch(/exit 7/)
     expect(childKillMock).toHaveBeenCalledWith('SIGKILL')
   })
 
-  it('boots the packaged bin named by DSH_BIN instead of the source checkout', async () => {
+  it('boots the packaged bin named by DSH_BIN', async () => {
     mkdirSync(join(fakeHome, '.dsh/profiles/web'), { recursive: true })
     vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200 }) as any))
     vi.stubEnv('DSH_BIN', '/rt/current/bin/dsh')
     try {
       spawnMock.mockClear()
       spawnMock.mockReturnValue(fakeChild(null))
-      await dryBootVerify('/work/deepseek-harness', { timeoutMs: 10_000 })
+      await dryBootVerify({ timeoutMs: 10_000 })
       const [command, args, opts] = spawnMock.mock.calls[0]
       expect(command).toBe(process.execPath)
       expect(args.slice(0, 3)).toEqual(['/rt/current/bin/dsh', 'web', '--no-open'])
@@ -320,11 +299,11 @@ describe('dsh_web_dryboot', () => {
     }
     const dryBoot = vi.fn(async () => ({ ok: true, detail: 'dry-boot ok' }))
     const writeRestartRequest = vi.fn()
-    registerRestartTool(ctx, { dryBoot, writeRestartRequest, harnessRoot: '/repo' } as any)
+    registerRestartTool(ctx, { dryBoot, writeRestartRequest } as any)
     const t = registered.find(x => x.name === 'dsh_web_dryboot')
     expect(t).toBeDefined()
     const result = await t.execute({ timeoutMs: 5000 }, {})
-    expect(dryBoot).toHaveBeenCalledWith('/repo', { timeoutMs: 5000 })
+    expect(dryBoot).toHaveBeenCalledWith({ timeoutMs: 5000 })
     expect(result).toEqual({ ok: true, detail: 'dry-boot ok' })
     expect(writeRestartRequest).not.toHaveBeenCalled()
   })
@@ -410,27 +389,6 @@ describe('dsh_web_gc', () => {
     expect(killPid).toHaveBeenCalledWith(104, 'SIGKILL')
     expect(result).toEqual({ killed: [104], candidates: [] })
   })
-  // Measured 2026-11-28: the debug-agent dry-boot (defaultDryBoot) boots on a
-  // `mktemp -d` home (/tmp/tmp.XXXXXX) and a 19000-19999 port, so a leaked one
-  // was invisible to this reaper: `dsh_web_gc` answered candidates: [] while
-  // the orphan held 253M RSS + 234M swap on an already memory-starved host.
-  it('reaps a debug-agent orphan on a mktemp home and a 19xxx port', async () => {
-    const registered: any[] = []
-    let alive = true
-    const killPid = vi.fn(() => { alive = false })
-    registerRestartTool(makeCtx(registered), {
-      gcReaders: {
-        readProc: () => (alive ? [{ pid: 105, cmd: 'node /rt/current/bin/dsh web --port 19515 --no-open', env: 'DSH_HOME=/tmp/tmp.NGDMmVlBrb' }] : []),
-        ssPortsOf: () => (alive ? [19515] : []),
-        selfPid: 1,
-      },
-      killPid,
-    } as any)
-    const t = registered.find(x => x.name === 'dsh_web_gc')
-    const result = await t.execute({ confirm: true }, {})
-    expect(killPid).toHaveBeenCalledWith(105, 'SIGKILL')
-    expect(result).toEqual({ killed: [105], candidates: [] })
-  })
   it('still refuses a temp-home dsh web on a non-ephemeral port', async () => {
     const registered: any[] = []
     const killPid = vi.fn()
@@ -450,7 +408,7 @@ describe('dsh_web_gc', () => {
 })
 
 describe('dsh_web_restart evidence', () => {
-  it('returns oldPid + intentPath and carries oldPid in the marker', async () => {
+  it('returns oldPid and carries oldPid in the marker', async () => {
     const registered: any[] = []
     const ctx: any = {
       tools: { register: (d: any) => { registered.push(d); return () => {} } },
@@ -463,7 +421,7 @@ describe('dsh_web_restart evidence', () => {
     const t = registered.find(x => x.name === 'dsh_web_restart')
     const result = await t.execute({ reason: 'x' }, {})
     expect(result.oldPid).toBe(process.pid)
-    expect(result.intentPath).toContain('intents')
+    expect(result.intentPath).toBeUndefined()
     expect(writeRestartRequest).toHaveBeenCalledWith(
       expect.objectContaining({ oldPid: process.pid }), expect.any(Number))
   })
@@ -477,18 +435,36 @@ describe('dsh_web_restart_status', () => {
       get: () => undefined,
     } as any
   }
-  it('reports pending before the outcome lands and ok after', async () => {
+  it('reports pending from the request marker for the calling session only', async () => {
     const registered: any[] = []
     registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
     const t = registered.find(x => x.name === 'dsh_web_restart_status')
     expect(t).toBeDefined()
     expect(await t.execute({}, {})).toEqual({ state: 'none', detail: 'no restart scheduled for this session' })
-    const { writeFileSync, mkdirSync } = await import('node:fs')
-    const { intentPath } = await import('../src/host/intents.js')
-    mkdirSync(join(intentPath('proj/a'), '..'), { recursive: true })
-    writeFileSync(intentPath('proj/a'), JSON.stringify({ ts: 1, sessionId: 'proj/a', reason: 'r' }), 'utf8')
+
+    const { writeRestartRequest } = await import('../src/host/restart-guards.js')
+    writeRestartRequest({ callerSessionId: 'proj/other' })
+    expect(await t.execute({}, {})).toEqual({ state: 'none', detail: 'no restart scheduled for this session' })
+
+    writeRestartRequest({ callerSessionId: 'proj/a' })
     expect(await t.execute({}, {})).toEqual({ state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' })
-    const { writeRestartOutcome } = await import('../src/host/intents.js')
+  })
+
+  it('stays pending after the supervisor rewrites the marker as a planned restart', async () => {
+    const registered: any[] = []
+    registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
+    const t = registered.find(x => x.name === 'dsh_web_restart_status')
+    const { writeRestartRequest, writePlannedRestart } = await import('../src/host/restart-guards.js')
+    writeRestartRequest({ callerSessionId: 'proj/a', reason: 'plugin v2', oldPid: 7 })
+    writePlannedRestart(180_000)
+    expect(await t.execute({}, {})).toEqual({ state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' })
+  })
+
+  it('reports the outcome once the daemon has written it', async () => {
+    const registered: any[] = []
+    registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
+    const t = registered.find(x => x.name === 'dsh_web_restart_status')
+    const { writeRestartOutcome } = await import('../src/host/restart-outcome.js')
     writeRestartOutcome('proj/a', { state: 'ok', oldPid: 11, newPid: 22, httpStatus: 200, swappedAt: 3 })
     expect(await t.execute({}, {})).toEqual({ state: 'ok', oldPid: 11, newPid: 22, httpStatus: 200, swappedAt: 3 })
   })

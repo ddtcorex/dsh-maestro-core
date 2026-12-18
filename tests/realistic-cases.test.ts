@@ -8,7 +8,7 @@ import { writeReport } from '../src/host/report.js'
 
 // All realistic fault cases from DSH local experience (spec §7 + local incidents)
 // fetch 200 + log error → DEGRADED (up:true, degraded:true, report + notify, restart only after repeats)
-// fetch 500 → FULL (up:false, report + restart + notify)
+// fetch 500 → DOWN (up:false, systemd owns the restart; the daemon reports nothing)
 const cases = [
   {
     id: 'A1-settings-corrupted-json',
@@ -121,20 +121,21 @@ describe('realistic cases — supervisor restart + report', () => {
         restartWeb: async () => { restarted = true },
         notify: async (msg) => { notifyMsg = msg },
         debounceMs: 0,
-        downThreshold: 1,
       })
       await s.tick()
       if (c.expectDegraded) {
         // Single degraded poll reports + notifies; restart needs repeats.
         expect(restarted).toBe(false)
         expect(notifyMsg).toContain('DEGRADED')
+        expect(fs.existsSync(reportPath)).toBe(true)
+        const content = fs.readFileSync(reportPath, 'utf-8')
+        expect(content).toContain(c.id)
       } else {
-        expect(restarted).toBe(true)
-        expect(notifyMsg).toContain('CRASH')
+        // A down host is left to systemd: no report, no restart, no notification.
+        expect(restarted).toBe(false)
+        expect(reportPath).toBe('')
+        expect(notifyMsg).toBe('')
       }
-      expect(fs.existsSync(reportPath)).toBe(true)
-      const content = fs.readFileSync(reportPath, 'utf-8')
-      expect(content).toContain(c.id)
       fs.rmSync(tmp, { recursive: true, force: true })
     })
   }
