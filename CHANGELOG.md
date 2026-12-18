@@ -4,27 +4,31 @@
 
 ### Breaking
 
-- Removed core session auto-resume and its boot scan in favour of `@deepseek-ai/dsh-session-auto-resume`. The supervisor settings keys `autoResumeEnabled`, `autoResumeWithin`, `resumeCoreToolPolicy` and `resumeAutoRepair` are ignored on read; stale store files still load. The `maestro_resume_tool_health` tool, the `/dsh-maestro-supervisor-resume` and `/dsh-maestro-supervisor-resume-tool-health` channels and the resume CLI command are gone. `maestro_repair_session_preset` remains the manual remedy for a resumed session that loses its preset tools.
+- Support only DSH 0.3.x: the `@deepseek-ai/dsh-client-connection` and `@deepseek-ai/dsh-client-ui-slots` peers and `engines.dsh` are `>=0.3.0-0 <0.4.0-0`, the `@deepseek-ai/cordis` peer is `~4.2.0`, and `engines.node` is `^24.22.3 || >=26.13.1`. DevDependencies type-check against 0.3.0-rc.4. DSH 0.1.x and 0.2.x are no longer supported.
+- Removed core session auto-resume and its boot scan in favour of `@deepseek-ai/dsh-session-auto-resume`. The supervisor settings keys `autoResumeEnabled`, `autoResumeWithin`, `resumeCoreToolPolicy` and `resumeAutoRepair` are ignored on read; stale store files still load. The `maestro_resume_tool_health` tool, the `/dsh-maestro-supervisor-resume` and `/dsh-maestro-supervisor-resume-tool-health` channels and the resume CLI command are gone, and the preset/resume helpers (`resolveSessionPresetId`, `makePresetSetup`, `composedPresetId`, `repairAgentPreset`) and the `maestro_repair_session_preset` tool are removed with them.
+- The `./store` subpath no longer exports `onChange`, and `MaestroConfigService` no longer exposes `onChange`: there is no cross-copy change notification.
+- Removed the `/dsh-maestro-supervisor-session-health` RPC channel, the `downThreshold` supervisor setting (and its Settings row), and the source-checkout launch (`resolveDshLaunch` uses `DSH_BIN` or the `dsh` binary on PATH; `resolveDeepseekHarnessDir`, `readSettingsDocSync` and `dshLaunchShell` are gone).
+
+### Removed
+
+- Dead core modules: `src/host/debug-agent.ts`, `src/host/source.ts`, `src/host/scan.ts`, `src/host/preset.ts`, `src/host/resume-tools.ts`, `src/host/intents.ts` (replaced by the outcome-only `src/host/restart-outcome.ts`), `src/host/guard/permission-policy.ts`, `ensureSystemdKeepalive`, the `scan` post-restart hook, the supervisor's down-restart branch, the nohup fallback, the kill-stale-port pre-step, and the store's cross-copy `fs.watch`/poll watcher.
+- The flat-key map no longer carries the keys of the retired GitLab review service (`gitlab*`, `botUsername`, `webhookSecret`, `webhookPort`, `projectMappings`, `autoRereviewOnPush`, `autoReviewOnAssign`, `reviewModel`, `agentTimeoutMs`, `reviewSessionRetentionDays`, `telegramReviewNotifications`). Stored `gitlab` and `review` domains still load; nothing reads them through the flat view.
+
+### Changed
+
+- Systemd `Restart=always` owns crash restarts; the supervisor daemon no longer restarts a down host. The daemon handles degraded-log detection, the `dsh_web_restart` request hand-off, reports and notifications, and a degraded restart sends one notification. `dsh_web_restart_status` reads pending from the restart-request marker and outcomes from the sidecar under `<DSH_HOME>/.supervisor/outcomes/`.
+- The Maestro settings card drops the Down threshold row and stale selectors; Check interval defaults to 5000 ms and states that the daemon reads it at start and applies it after a daemon restart.
 
 ### Fixed
 
 - The supervisor health probe and the boot-lock port wait now request `/manifest.webmanifest` on `:3080` instead of `/`. A cookie-less index request makes the proxy run a launch-token exchange, and DSH 0.3 persists one device credential per exchange for 30 days, so the 5s probe grew the DSH credentials store to 16,680 entries (3.3 MB) in a day; rewriting it on every exchange pinned the host thread, the probe timed out and the supervisor restarted `dsh web` every 3.5 minutes.
-
-### Changed
-
-- Admit DSH 0.3.x in the dsh peer ranges; type-check against 0.3.0-rc.1.
-
-### Removed
-
-- The flat-key map no longer carries the keys of the retired GitLab review service (`gitlab*`, `botUsername`, `webhookSecret`, `webhookPort`, `projectMappings`, `autoRereviewOnPush`, `autoReviewOnAssign`, `reviewModel`, `agentTimeoutMs`, `reviewSessionRetentionDays`, `telegramReviewNotifications`). Stored `gitlab` and `review` domains still load; nothing reads them through the flat view.
-
-### Fixed
-
+- Client auto-reload and the `restart-dsh-web.sh` `:3080` readiness probe now request `/manifest.webmanifest` instead of `/`.
+- The safe-restart dangling-turn check resolves each session's newest log generation through `resolveSessionLogPath` and decodes `.zstd` with `node:zlib` (`countDanglingTurns`) instead of reading the literal `session.jsonl.zstd`.
 - The safe-restart script and the self-kill guard no longer treat a listener on `:3000` as dsh web. That port belonged to the retired review webhook; a dev server bound there was swept into the restart's process tree (TERM, then KILL, on a host without the systemd unit) and blocked the fresh boot with `port 3000 remains held`. The live set is now `:3080`, `:3081`, `:3082` everywhere. (Shipped in #163; its changelog line was lost.)
 
 ### Documentation
 
-- The setup, README and contributing guides no longer tell you to `curl` the session-health channel: it is connection RPC over the WebSocket, so the `POST` answers `401` on `:3080` and `404` on `:3082`. The removed `resume --within` CLI line is gone too.
+- The setup, README and contributing guides describe the pruned core: no session-health RPC channel, no preset repair tool, no source-checkout launch, and `/manifest.webmanifest` for the reload probe.
 
 ## [0.16.1] - 2026-11-29
 
