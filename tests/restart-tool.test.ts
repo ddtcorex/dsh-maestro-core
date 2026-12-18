@@ -450,6 +450,16 @@ describe('dsh_web_restart_status', () => {
     expect(await t.execute({}, {})).toEqual({ state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' })
   })
 
+  it('stays pending after the supervisor rewrites the marker as a planned restart', async () => {
+    const registered: any[] = []
+    registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
+    const t = registered.find(x => x.name === 'dsh_web_restart_status')
+    const { writeRestartRequest, writePlannedRestart } = await import('../src/host/restart-guards.js')
+    writeRestartRequest({ callerSessionId: 'proj/a', reason: 'plugin v2', oldPid: 7 })
+    writePlannedRestart(180_000)
+    expect(await t.execute({}, {})).toEqual({ state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' })
+  })
+
   it('reports the outcome once the daemon has written it', async () => {
     const registered: any[] = []
     registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)

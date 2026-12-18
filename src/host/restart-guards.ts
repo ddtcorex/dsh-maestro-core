@@ -52,8 +52,17 @@ export function plannedRestartPath(): string {
 
 export function writePlannedRestart(ttlMs = 30000): void {
   const p = plannedRestartPath()
+  // Rewriting a fresh restart request as a planned restart keeps the caller
+  // identity, so pending status and the in-flight guard survive the grace.
+  const prior = readRestartRequest()
+  const body: RestartRequest = { ts: Date.now(), ttl: ttlMs }
+  if (prior?.callerSessionId) {
+    body.callerSessionId = prior.callerSessionId
+    if (prior.reason !== undefined) body.reason = prior.reason
+    if (prior.oldPid !== undefined) body.oldPid = prior.oldPid
+  }
   fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, JSON.stringify({ ts: Date.now(), ttl: ttlMs }), { mode: 0o600 })
+  fs.writeFileSync(p, JSON.stringify(body), { mode: 0o600 })
   try { fs.chmodSync(p, 0o600) } catch {}
   // The boundary belongs to the restart, not to the poller: every sanctioned
   // restart path already writes this marker first.
