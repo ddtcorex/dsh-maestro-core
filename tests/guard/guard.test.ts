@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createGuardHandler } from '../../src/host/guard/index.js'
 import { Journal } from '../../src/host/guard/journal.js'
-import { PermissionPolicy } from '../../src/host/guard/permission-policy.js'
 import { DEFAULT_CONFIG } from '../../src/host/guard/config.js'
 
 describe('guard host module', () => {
@@ -18,31 +17,21 @@ describe('guard host module', () => {
 
 /**
  * The handler's behaviour is pinned by `tests/guard/guard-handler.test.ts` (tiers,
- * journal, native ask). These cases cover the two contracts this file has
- * always owned: a policy-denied tool never reaches the tool, and the executed
- * arguments are never rewritten.
+ * journal, native ask). This file owns the contract that the executed arguments
+ * are never rewritten.
  */
 describe('guard handler via createGuardHandler', () => {
-  async function handler(policy: PermissionPolicy) {
+  async function handler() {
     const dir = await mkdtemp(join(tmpdir(), 'g-'))
     return createGuardHandler({
       journal: new Journal(dir),
-      policy,
       readConfig: async () => DEFAULT_CONFIG,
       requestApproval: async () => 'granted',
     })
   }
 
-  it('denies a policy-denied tool with a reason', async () => {
-    const h = await handler(new PermissionPolicy({ deny: ['danger-tool'] }))
-    const payload: any = { name: 'danger-tool', arguments: { token: '[REDACTED]' } }
-    const res = await h(payload, async () => ({ kind: 'allow' as const }))
-    expect(res.kind).toBe('deny')
-    expect(String((res as any).reason)).toContain('denied by policy')
-  })
-
   it('passes an allowed tool through without touching the executed arguments', async () => {
-    const h = await handler(new PermissionPolicy({}))
+    const h = await handler()
     // Secret values are assembled at runtime: a raw token literal in this file
     // would be rewritten by the guard path under test before it could be read.
     const raw = 'glpat-' + 'abc123DEF4567890extra'

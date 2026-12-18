@@ -1,6 +1,5 @@
 import { execSync } from 'node:child_process'
 import type { Context } from '@deepseek-ai/cordis'
-import { PermissionPolicy } from './permission-policy.js'
 import { Journal, type AskOutcome } from './journal.js'
 import { redact } from './redact.js'
 import { classify } from './rules.js'
@@ -13,7 +12,6 @@ import type { GuardToolExecution, GuardPreToolDecision } from './augment.js'
 
 export interface GuardDeps {
   journal: Journal
-  policy: PermissionPolicy
   readConfig: () => Promise<GuardConfigV2>
   branchOf?: (dir: string) => string | undefined
   requestApproval: (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }) => Promise<AskOutcome | ApprovalResult>
@@ -120,11 +118,6 @@ export function createGuardHandler(deps: GuardDeps) {
     }
     const verdict = classify({ tool, args, cwd, settings, branchOf: deps.branchOf })
     const { tier } = decide(verdict, cfg.rules)
-
-    if (!deps.policy.isAllowed(tool, args)) {
-      await deps.journal.append({ session, tool, rule: 'policy.deny', tier: 'deny', target: verdict.target, cwd, outcome: 'denied' })
-      return { kind: 'deny', reason: `tool ${tool} denied by policy` }
-    }
     if (tier === 'allow') {
       // In-memory only: the count is what the periodic flush below persists, so
       // an ordinary command stays off the journal's I/O path (see `startFlush`).
@@ -188,7 +181,6 @@ export default {
     // needs a host restart.
     const bootConfig = await loadGuardConfig().catch(() => DEFAULT_CONFIG)
     const journal = new Journal(undefined, Date.now, bootConfig.journal)
-    const policy = new PermissionPolicy({ deny: ['danger-tool'] })
     const requestApproval = async (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }): Promise<ApprovalResult> => {
       const approval = ctx.get('approval') as NativeApproval | undefined
       if (!approval || req.agent === undefined) return { outcome: 'unavailable' }
@@ -206,7 +198,7 @@ export default {
         return { outcome: 'error', note: message }
       }
     }
-    const handler = createGuardHandler({ journal, policy, readConfig: loadGuardConfig, branchOf, requestApproval })
+    const handler = createGuardHandler({ journal, readConfig: loadGuardConfig, branchOf, requestApproval })
     ctx.effect(() => ctx.on('tools/pre-execute', handler as any))
     // Allow counters are in-memory; one aggregate line per interval keeps them
     // off the decision path. The effect disposes the timer on unload, and a

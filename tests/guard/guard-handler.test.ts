@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createGuardHandler, branchOf } from '../../src/host/guard/index.js'
 import { Journal, journalPath } from '../../src/host/guard/journal.js'
-import { PermissionPolicy } from '../../src/host/guard/permission-policy.js'
 import { DEFAULT_CONFIG } from '../../src/host/guard/config.js'
 import { defaultProtectedPaths } from '../../src/host/guard/paths.js'
 import type { AskOutcome } from '../../src/host/guard/journal.js'
@@ -15,7 +14,7 @@ async function setup(outcome: AskOutcome) {
   const journal = new Journal(dir)
   const asked: string[] = []
   const handler = createGuardHandler({
-    journal, policy: new PermissionPolicy({}), readConfig: async () => DEFAULT_CONFIG,
+    journal, readConfig: async () => DEFAULT_CONFIG,
     requestApproval: async (req) => { asked.push(req.reason); return outcome },
     branchOf: () => 'feature',
   })
@@ -66,17 +65,6 @@ describe('createGuardHandler', () => {
     expect(asked).toHaveLength(0)
     const entry = JSON.parse((await readFile(journalPath(dir), 'utf8')).trim())
     expect(entry).toMatchObject({ rule: 'git.merge.protected', tier: 'journal' })
-  })
-
-  it('still denies a policy-denied tool', async () => {
-    const { dir } = await setup('granted')
-    const handler = createGuardHandler({
-      journal: new Journal(dir), policy: new PermissionPolicy({ deny: ['danger-tool'] }),
-      readConfig: async () => DEFAULT_CONFIG, requestApproval: async () => 'granted',
-    })
-    const res = await handler({ name: 'danger-tool', args: {} } as any, async () => ({ kind: 'allow' as const }))
-    expect(res.kind).toBe('deny')
-    expect((res as any).reason).toContain('denied by policy')
   })
 
   // The deleted `sandbox`/`command-scope` suites exercised the same pipeline
@@ -152,7 +140,6 @@ describe('createGuardHandler — branch scope with real repositories', () => {
     const dir = await mkdtemp(join(tmpdir(), 'g-scope-handler-'))
     return createGuardHandler({
       journal: new Journal(dir),
-      policy: new PermissionPolicy({}),
       readConfig: async () => DEFAULT_CONFIG,
       requestApproval: async () => 'rejected',
       branchOf,
@@ -273,7 +260,6 @@ describe('createGuardHandler — runtime contract and the approval error note', 
     const dir = await mkdtemp(join(tmpdir(), 'h-note-'))
     const handler = createGuardHandler({
       journal: new Journal(dir),
-      policy: new PermissionPolicy({}),
       readConfig: async () => DEFAULT_CONFIG,
       requestApproval: async () => ({ outcome: 'error', note: 'no open turn: ask from inside the turn' }),
       branchOf: () => 'feature',

@@ -354,10 +354,11 @@ describe('journal counters and retention', () => {
   it('applies domains.guard.journal from the boot config', async () => {
     const home = await tempDir()
     process.env.DSH_HOME = home
-    const exec = { name: 'danger-tool', args: {}, agent: { session: { id: 's1', header: { cwd: home } } } }
+    // A contract-mismatch payload is denied and journaled without any config rule.
+    const exec = { name: 'bash' }
     const deny = async () => ({ kind: 'allow' as const })
 
-    // Default document: the policy denial is journaled.
+    // Default document: the denial is journaled.
     store.guard = {}
     const live = await bootGuard()
     expect((await live.call(exec, deny)).kind).toBe('deny')
