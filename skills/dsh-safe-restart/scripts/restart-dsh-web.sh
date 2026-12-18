@@ -293,34 +293,8 @@ fi
 # Scan for dangling open turns (turn/start without turn/end) within last 5m.
 # If found, wait up to 30s for them to finish, then require --auto to force.
 check_dangling() {
-  local count_dangling
   count_dangling() {
-    node --input-type=module <<'NODE' 2>/dev/null || echo 0
-import fs from 'node:fs'
-import { execSync } from 'node:child_process'
-try{
-  const root = (process.env.DSH_HOME || (await import('node:os')).homedir() + '/.dsh') + '/sessions'
-  let count=0
-  for(const proj of fs.readdirSync(root)){
-    const pp = root + '/' + proj
-    try{ if(!fs.statSync(pp).isDirectory()) continue }catch{continue}
-    for(const sess of fs.readdirSync(pp)){
-      const p = pp + '/' + sess + '/session.jsonl.zstd'
-      try{ fs.statSync(p) }catch{continue}
-      try{
-        const st = fs.statSync(p)
-        if(Date.now() - st.mtimeMs > 5*60*1000) continue
-      }catch{continue}
-      try{
-        const out = execSync(`zstd -d -c ${JSON.stringify(p)} 2>/dev/null | tail -n 20`, {encoding:'utf8', timeout:2000})
-        const lastStart = out.lastIndexOf('"type":"turn/start"')
-        if(lastStart!==-1 && !out.slice(lastStart).includes('"type":"turn/end"')) count++
-      }catch{}
-    }
-  }
-  console.log(count)
-}catch{ console.log(0) }
-NODE
+    node --input-type=module -e "import('${PLUGIN_DIR}/lib/session-turns.js').then(async m => { console.log(await m.countDanglingTurns(process.env.SESSIONS_ROOT)) })" 2>/dev/null || echo 0
   }
   local dangling
   dangling="$(count_dangling)"
@@ -437,7 +411,7 @@ for _ in $(seq 1 90); do
   # Under the local-pin-gate topology (2026-09-02) :3080 is the maestro PIN
   # proxy (303 -> login / 200 authed) and the raw webserver lives on :3082 —
   # accept any dsh-web surface that answers 200/401/303.
-  code_3080="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/ || true)"
+  code_3080="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/manifest.webmanifest || true)"
   if [[ "$code_3080" == 200 || "$code_3080" == 401 || "$code_3080" == 303 ]]; then
     printf '[restart] DSH Web is serving HTTP %s on port 3080\n' "$code_3080"
     exit 0
