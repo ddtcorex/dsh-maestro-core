@@ -38,7 +38,7 @@ const t = {
 }
 
 // ---------------------------------------------------------------------------
-// Nested pill tabs — unified with dsh-maestro-jobs (maestro-design: Minimalism & Swiss)
+// Nested pill tabs (maestro-design: Minimalism & Swiss)
 // Shared geometry: 40px min-height (44px jobs → 40px unified, touch-friendly ≥24px WCAG),
 // 14px icon + 13px label gap 6, pill 999, border-l1, #EBEEF2 active, hover, focus ring.
 // Icons: lucide-style 14px SVG, stroke 1.8, currentColor.
@@ -368,11 +368,7 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
   // Mobile: inject responsive overrides once (mirrors dsh-maestro-mobile settings-sheet pill pattern + market catsWrap)
   useEffect(() => {
     const css = `
-      /* Model override dropdown — prevent right-edge overlap */
-      [data-maestro-control] [data-maestro-menu] { left:auto !important; right:0 !important; }
-      [data-maestro-project-card] [data-maestro-menu] { left:auto !important; right:0 !important; }
-      [data-maestro-trigger-wrap] { min-width:0; }
-      /* Maestro nested tabs — unified with dsh-maestro-jobs (maestro-design pill bar) */
+      /* Maestro nested tabs — pill bar */
       [data-maestro-tabs] { display:flex; gap:6px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; touch-action:pan-x; padding:2px 2px 8px; margin:0 -2px 4px; border-bottom:1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.08)); }
       [data-maestro-tabs]::-webkit-scrollbar { display:none; width:0; height:0; }
       [data-maestro-tab] { flex:none; min-width:fit-content; min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.12)); background:transparent; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; font-weight:500; font-family:inherit; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; -webkit-tap-highlight-color:transparent; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; touch-action:manipulation; }
@@ -399,21 +395,12 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
         [data-maestro-guard-status] button { align-self:stretch !important; white-space:normal !important; max-width:100% !important; box-sizing:border-box !important; }
         [data-maestro-tabs] { gap:6px !important; padding:2px 2px 8px !important; margin:0 -2px 8px !important; }
         [data-maestro-tab] { min-height:40px !important; height:auto !important; padding:0 12px !important; font-size:13px !important; }
-        [data-maestro-qr-row] { flex-direction:column !important; align-items:flex-start !important; }
-        [data-maestro-trigger-wrap] { max-width:100% !important; }
-        [data-maestro-menu] { min-width:0 !important; max-width:calc(100vw - 32px) !important; left:0 !important; right:auto !important; }
-        [data-maestro-control] [data-maestro-menu] { left:0 !important; right:auto !important; }
-        [data-maestro-project-card] [data-maestro-menu] { left:0 !important; right:auto !important; }
         [data-maestro-panel] label { gap:8px !important; }
         div[data-maestro-row] { flex-direction:column !important; align-items:stretch !important; padding:12px 0 !important; }
         [data-maestro-row-text] { padding-right:0 !important; }
         [data-maestro-control] { width:100% !important; justify-content:flex-start !important; }
         [data-maestro-control] > span { width:100% !important; }
         [data-maestro-control] select { width:100% !important; }
-        [data-maestro-project-grid] { grid-template-columns:1fr !important; }
-        [data-maestro-project-card] { padding:10px !important; }
-        [data-maestro-project-profile-row] { flex-direction:column !important; align-items:stretch !important; }
-        [data-maestro-project-profile-row] > label { flex:1 1 100% !important; width:100% !important; }
       }
       @media (max-width: 390px) {
         [data-maestro-tab] { min-height:38px !important; height:auto !important; padding:0 10px !important; font-size:12px !important; }
@@ -526,7 +513,7 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
     }
   }, [])
 
-  // Nested tabs — unified pill bar with icons (maestro-design, matches dsh-maestro-jobs).
+  // Nested tabs — pill bar with icons.
   // Blacklist has no pill of its own: it is an offline scan list, so it lives
   // as a section at the bottom of the Guard tab instead of beside it.
   const TABS: Array<{ id: string; label: string; icon: TabIcon }> = [
@@ -686,9 +673,8 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
     supervisor: h(
         'div',
         { style: { display: 'flex', flexDirection: 'column' } },
-        h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'Check interval and Down threshold belong to the standalone dsh-web-supervisor daemon (systemd). Interrupted sessions are resumed by the upstream dsh-session-auto-resume bundle, not by this card.')),
-        h(SettingRow as any, { title: 'Check interval', description: 'Milliseconds between supervisor checks. Default 5000.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.intervalMs ?? '', placeholder: '5000', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ intervalMs: v }) }, style: { width: 160 } as any }) }),
-        h(SettingRow as any, { title: 'Down threshold', description: 'Consecutive failures before marking a session as down.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.downThreshold ?? '', placeholder: '3', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ downThreshold: v }) }, style: { width: 160 } as any }) }),
+        h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'The check interval belongs to the standalone dsh-web-supervisor daemon (systemd). The daemon reads it at start, so a change applies after a daemon restart.')),
+        h(SettingRow as any, { title: 'Check interval', description: 'Milliseconds between supervisor checks. Read by the daemon at start; applies after a daemon restart. Default 5000.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.intervalMs ?? '', placeholder: '5000', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ intervalMs: v }) }, style: { width: 160 } as any }) }),
       ),
   }
 

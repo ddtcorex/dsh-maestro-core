@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import * as React from 'react'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { MaestroSettingsTab } from '../../src/client/config/MaestroSettings.js'
 
 const carrier = (value: unknown) => ({ ok: true, value })
@@ -63,5 +63,14 @@ describe('MaestroSettingsTab', () => {
     await waitFor(() => {
       expect(screen.getByText(/Blacklist patterns/)).toBeInTheDocument()
     })
+  })
+
+  it('shows Check interval and no Down threshold on the Supervisor tab', async () => {
+    render(<MaestroSettingsTab {...makeProps() as any} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Supervisor/ }))
+    await waitFor(() => {
+      expect(screen.getByText('Check interval')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Down threshold')).toBeNull()
   })
 })
