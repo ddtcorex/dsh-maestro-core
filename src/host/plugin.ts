@@ -14,9 +14,6 @@ import { makeSkillProvider } from './skill-provider.js'
 import { registerRestartTool } from './restart-tool.js'
 import { makePreExecuteGuard } from './self-kill-guard.js'
 import { runSessionHealthCheck } from './session-health.js'
-import { registerRepairPresetService } from './resume-tools.js'
-export * from './resume-tools.js'
-export * from './preset.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -187,12 +184,6 @@ export function apply(ctx: any, config: SupervisorPluginConfig = {}): void {
         scoped.effect(() => registerRestartTool(scoped), 'supervisor:restart-tool')
       } catch (e: any) {
         try { scoped.logger?.warn?.(`[supervisor] restart tool effect failed: ${e?.message ?? String(e)}`) } catch {}
-      }
-
-      try {
-        scoped.effect(() => registerRepairPresetService(scoped), 'supervisor:repair-preset-tool')
-      } catch (e: any) {
-        try { scoped.logger?.warn?.(`[supervisor] repair-preset tool effect failed: ${e?.message ?? String(e)}`) } catch {}
       }
 
       try {

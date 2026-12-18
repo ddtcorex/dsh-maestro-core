@@ -11,9 +11,11 @@ import { registerRestartTool, isPluginTreeChanged, dryBootVerify, copyProfileFor
 let fakeHome = ''
 beforeEach(() => {
   fakeHome = mkdtempSync(join(tmpdir(), 'dsh-tool-home-'))
+  vi.stubEnv('DSH_HOME', fakeHome)
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 afterAll(() => {
   if (fakeHome) {
@@ -244,29 +246,6 @@ describe('registerRestartTool', () => {
       expect.objectContaining({ callerSessionId: 'proj/s-9' }), expect.any(Number))
   })
 
-  it('writes the intent sidecar with a flattened filename for slash-namespaced ids', async () => {
-    const registered: any[] = []
-    const ctx: any = {
-      tools: { register: (def: any) => { registered.push(def); return () => {} } },
-      logger: { info: () => {}, warn: () => {} },
-      get: () => undefined,
-    }
-    const deps = {
-      sessionIdOf: () => 'proj/abc',
-      dryBoot: async () => ({ ok: true, detail: '200' }),
-      writeRestartRequest: vi.fn(),
-    }
-    registerRestartTool(ctx, deps as any)
-    const t = registered.find(x => x.name === 'dsh_web_restart')
-    const result = await t.execute({ reason: 'plugin fixed' }, {})
-    expect(result.ok).toBe(true)
-    // 'proj/abc' must flatten to a single file — never a nested intents/proj/ dir.
-    const sidecar = join(fakeHome, '.dsh/.supervisor/intents/proj_abc.json')
-    expect(existsSync(sidecar)).toBe(true)
-    const j = JSON.parse(readFileSync(sidecar, 'utf8'))
-    expect(j.sessionId).toBe('proj/abc')
-    expect(j.reason).toBe('plugin fixed')
-  })
 })
 
 describe('dryBootVerify', () => {
@@ -429,7 +408,7 @@ describe('dsh_web_gc', () => {
 })
 
 describe('dsh_web_restart evidence', () => {
-  it('returns oldPid + intentPath and carries oldPid in the marker', async () => {
+  it('returns oldPid and carries oldPid in the marker', async () => {
     const registered: any[] = []
     const ctx: any = {
       tools: { register: (d: any) => { registered.push(d); return () => {} } },
@@ -442,7 +421,7 @@ describe('dsh_web_restart evidence', () => {
     const t = registered.find(x => x.name === 'dsh_web_restart')
     const result = await t.execute({ reason: 'x' }, {})
     expect(result.oldPid).toBe(process.pid)
-    expect(result.intentPath).toContain('intents')
+    expect(result.intentPath).toBeUndefined()
     expect(writeRestartRequest).toHaveBeenCalledWith(
       expect.objectContaining({ oldPid: process.pid }), expect.any(Number))
   })
@@ -456,18 +435,26 @@ describe('dsh_web_restart_status', () => {
       get: () => undefined,
     } as any
   }
-  it('reports pending before the outcome lands and ok after', async () => {
+  it('reports pending from the request marker for the calling session only', async () => {
     const registered: any[] = []
     registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
     const t = registered.find(x => x.name === 'dsh_web_restart_status')
     expect(t).toBeDefined()
     expect(await t.execute({}, {})).toEqual({ state: 'none', detail: 'no restart scheduled for this session' })
-    const { writeFileSync, mkdirSync } = await import('node:fs')
-    const { intentPath } = await import('../src/host/intents.js')
-    mkdirSync(join(intentPath('proj/a'), '..'), { recursive: true })
-    writeFileSync(intentPath('proj/a'), JSON.stringify({ ts: 1, sessionId: 'proj/a', reason: 'r' }), 'utf8')
+
+    const { writeRestartRequest } = await import('../src/host/restart-guards.js')
+    writeRestartRequest({ callerSessionId: 'proj/other' })
+    expect(await t.execute({}, {})).toEqual({ state: 'none', detail: 'no restart scheduled for this session' })
+
+    writeRestartRequest({ callerSessionId: 'proj/a' })
     expect(await t.execute({}, {})).toEqual({ state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' })
-    const { writeRestartOutcome } = await import('../src/host/intents.js')
+  })
+
+  it('reports the outcome once the daemon has written it', async () => {
+    const registered: any[] = []
+    registerRestartTool(makeCtx(registered), { sessionIdOf: () => 'proj/a' } as any)
+    const t = registered.find(x => x.name === 'dsh_web_restart_status')
+    const { writeRestartOutcome } = await import('../src/host/restart-outcome.js')
     writeRestartOutcome('proj/a', { state: 'ok', oldPid: 11, newPid: 22, httpStatus: 200, swappedAt: 3 })
     expect(await t.execute({}, {})).toEqual({ state: 'ok', oldPid: 11, newPid: 22, httpStatus: 200, swappedAt: 3 })
   })

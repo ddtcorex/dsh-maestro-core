@@ -45,14 +45,14 @@ describe('auto-resume removed from the core plugin', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('registers no resume health tool and still registers the manual preset repair tool', () => {
+  it('registers no resume health tool or preset repair tool', () => {
     const registered: string[] = []
     const tools = { register: (def: any) => { registered.push(def.name); return () => {} } }
     const ctx = makeCtx({ tools, get: (key: string) => (key === 'tools' ? tools : undefined) })
 
     expect(() => apply(ctx)).not.toThrow()
     expect(registered).not.toContain('maestro_resume_tool_health')
-    expect(registered).toContain('maestro_repair_session_preset')
+    expect(registered).not.toContain('maestro_repair_session_preset')
     for (const d of ctx._disposers) expect(() => d()).not.toThrow()
   })
 

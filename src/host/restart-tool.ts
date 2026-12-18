@@ -5,9 +5,7 @@
  *
  *   1. dry-boot gate — boot a copy of the live profile on an ephemeral
  *      DSH_HOME first and only schedule when that boot serves HTTP.
- *   2. intent sidecar — record the caller session + reason under
- *      ~/.dsh/.supervisor/intents/ for attribution.
- *   3. hand-off — write the restart-request marker (planned-restart.json with
+ *   2. hand-off — write the restart-request marker (planned-restart.json with
  *      callerSessionId) that the supervisor daemon owns and acts on
  *      (out-of-band). This tool NEVER restarts the host in-tree.
  */
@@ -16,9 +14,8 @@ import { join, dirname, resolve, basename } from 'node:path'
 import { mkdtempSync, rmSync, cpSync, existsSync, readFileSync, readdirSync, lstatSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import { spawn, execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
 import { writeRestartRequest, readRestartRequest } from './restart-guards.js'
-import { intentPath, readIntent, readRestartOutcome } from './intents.js'
+import { readRestartOutcome } from './restart-outcome.js'
 import { supervisorDaemonState, describeDaemonState, type DaemonState } from './daemon-freshness.js'
 import { resolveDshLaunch, isDshWebCommand } from './dsh-launch.js'
 
@@ -273,11 +270,11 @@ export function registerRestartTool(ctx: any, deps: {
     if (typeof tools?.register !== 'function') throw new Error('tools service unavailable')
     dispose = tools.register({
       name: 'dsh_web_restart',
-      description: 'Schedule a safe restart of the dsh web host: dry-boots the plugin tree, records an intent for the calling session, and hands the swap to the supervisor daemon (out-of-band — it never restarts in-tree). Returns immediately; the swap lands ~1-5 min later and kills the calling turn, so call this as the LAST action of the turn and verify with dsh_web_restart_status in the NEXT one (never sleep here). Do not call dsh_web_dryboot first — this tool already dry-boots. The result carries the supervisor daemon verdict: a "stale" line means run its `kill -TERM <pid>` before the swap lands.',
+      description: 'Schedule a safe restart of the dsh web host: dry-boots the plugin tree and hands the swap to the supervisor daemon (out-of-band — it never restarts in-tree). Returns immediately; the swap lands ~1-5 min later and kills the calling turn, so call this as the LAST action of the turn and verify with dsh_web_restart_status in the NEXT one (never sleep here). Do not call dsh_web_dryboot first — this tool already dry-boots. The result carries the supervisor daemon verdict: a "stale" line means run its `kill -TERM <pid>` before the swap lands.',
       parameters: {
         type: 'object',
         properties: {
-          reason: { type: 'string', description: 'Why the restart is happening (recorded in the intent)' },
+          reason: { type: 'string', description: 'Why the restart is happening (recorded in the restart request)' },
           pluginChanged: { type: 'boolean', description: 'Override for the auto-detected plugin-tree change check' },
         },
         additionalProperties: false,
@@ -316,7 +313,6 @@ export function registerRestartTool(ctx: any, deps: {
           return { ok: false, detail: 'cannot identify the calling session — restart not scheduled' }
         }
         doWrite({ callerSessionId, reason: typeof args.reason === 'string' ? args.reason : undefined, oldPid: process.pid }, 180_000)
-        writeIntentSidecar(callerSessionId, args.reason)
         // A read-only probe, and it must never fail the swap: an unmeasurable
         // daemon is reported as such, not treated as a blocker.
         let daemon: DaemonState
@@ -330,7 +326,6 @@ export function registerRestartTool(ctx: any, deps: {
           detail:
             `restart scheduled — caller ${callerSessionId}. The swap lands ~1-5 min from now (measured 2026-10-02: 5m04s schedule→outcome; the dry-boot gate, the daemon's poll, the ~90s SIGTERM stop and the new boot all sit inside that window). THIS TURN ENDS AT THE SWAP: poll dsh_web_restart_status in the next turn, never sleep here. ${describeDaemonState(daemon)}`,
           oldPid: process.pid,
-          intentPath: intentPath(callerSessionId),
         }
       },
     })
@@ -416,8 +411,15 @@ export function registerRestartTool(ctx: any, deps: {
         if (!callerSessionId) return { state: 'none', detail: 'cannot identify the calling session' }
         const outcome = readRestartOutcome(callerSessionId)
         if (outcome) return { ...outcome }
-        const intent = readIntent(callerSessionId)
-        if (intent) return { state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' }
+        let request: ReturnType<typeof readRestartRequest> | undefined
+        try {
+          request = doRead()
+        } catch {
+          request = undefined
+        }
+        if (request?.callerSessionId === callerSessionId) {
+          return { state: 'pending', detail: 'restart scheduled, daemon has not reported back yet' }
+        }
         return { state: 'none', detail: 'no restart scheduled for this session' }
       },
     })
@@ -432,17 +434,3 @@ export function registerRestartTool(ctx: any, deps: {
   }
 }
 
-function writeIntentSidecar(sessionId: string | undefined, reason: string | undefined): void {
-  try {
-    if (!sessionId) return
-    const dir = join(homedir(), '.dsh/.supervisor/intents')
-    const require = createRequire(import.meta.url)
-    const { mkdirSync, writeFileSync, chmodSync } = require('node:fs') as typeof import('node:fs')
-    mkdirSync(dir, { recursive: true })
-    // Flatten slash-namespaced ids ('proj/abc' → 'proj_abc') so the sidecar is
-    // a single file under intents/ and never needs a nested intents/proj/ dir.
-    const safeId = sessionId.replace(/[^A-Za-z0-9._-]/g, '_')
-    writeFileSync(join(dir, `${safeId}.json`), JSON.stringify({ ts: Date.now(), sessionId, reason: reason ?? '' }), 'utf8')
-    try { chmodSync(join(dir, `${safeId}.json`), 0o600) } catch {}
-  } catch {}
-}

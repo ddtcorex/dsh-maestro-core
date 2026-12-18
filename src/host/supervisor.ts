@@ -3,7 +3,7 @@ import { resolveHarnessRoot } from './paths.js'
 import { readSupervisorConfig } from './config.js'
 import { writePlannedRestart as defaultWritePlannedRestart, checkPlannedRestart as defaultCheckPlannedRestart, clearPlannedRestart } from './restart-guards.js'
 import type { RestartRequest } from './restart-guards.js'
-import { writeRestartOutcome as defaultWriteOutcome, type RestartOutcome } from './intents.js'
+import { writeRestartOutcome as defaultWriteOutcome, type RestartOutcome } from './restart-outcome.js'
 import { execFileSync } from 'node:child_process'
 
 export interface SupervisorDeps {
@@ -42,7 +42,7 @@ export interface SupervisorDeps {
   // owner. Reads the caller marker and, after a ~5s grace, restarts dsh web
   // once (single-flight per marker), notifies, then clears the marker.
   readRestartRequest?: () => RestartRequest | undefined
-  // Outcome sink for supervised restarts (intents.ts sidecar); injectable so
+  // Outcome sink for supervised restarts (restart-outcome.ts sidecar); injectable so
   // tick() tests never touch the real ~/.dsh.
   writeOutcome?: (sessionId: string, outcome: RestartOutcome) => void
   // PID of the process listening on a port (ss parse); injectable for tests.
