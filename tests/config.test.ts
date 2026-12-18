@@ -22,10 +22,6 @@ describe('supervisor config', () => {
       JSON.stringify({ version: 1, domains: { supervisor } }),
     )
   }
-  const seedRetired = async (supervisor: Record<string, unknown>) => {
-    await mkdir(join(tmpHome, 'maestro'), { recursive: true })
-    await writeFile(join(tmpHome, 'maestro', 'settings.json'), JSON.stringify({ version: 1, domains: { supervisor } }))
-  }
   const resetLibCache = async () => {
     const { resetForTests } = await import('../src/host/store/index.js')
     resetForTests()
@@ -60,29 +56,11 @@ describe('supervisor config', () => {
     expect(cfg).toEqual({})
   })
 
-  it('reads downThreshold from the shared store', async () => {
-    const { readSupervisorConfig } = await import('../src/host/config.js')
-    await seedShared({ downThreshold: 5 })
-    await resetLibCache()
-    const cfg = await readSupervisorConfig()
-    expect(cfg.downThreshold).toBe(5)
-  })
-
   it('reads bootGraceMs from the shared store', async () => {
     const { readSupervisorConfig } = await import('../src/host/config.js')
     await seedShared({ bootGraceMs: 300000 })
     await resetLibCache()
     const cfg = await readSupervisorConfig()
     expect(cfg.bootGraceMs).toBe(300000)
-  })
-
-  it('ignores the retired ~/.dsh/maestro/settings.json entirely', async () => {
-    const { readSupervisorConfig } = await import('../src/host/config.js')
-    await seedShared({ intervalMs: 1000 })
-    await seedRetired({ intervalMs: 9999, downThreshold: 42 })
-    await resetLibCache()
-    const cfg = await readSupervisorConfig()
-    expect(cfg.intervalMs).toBe(1000)
-    expect(cfg.downThreshold).toBeUndefined()
   })
 })

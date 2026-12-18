@@ -1,7 +1,7 @@
 import { load, set } from './index.js'
 
 // ---------------------------------------------------------------------------
-// flat-key adapter map (live: remote and supervisor read through readFlat)
+// flat-key adapter map (read by the vendored consumers such as dsh-maestro-remote, not by core)
 // ---------------------------------------------------------------------------
 
 export const DOMAIN_KEY_MAP: Record<string, string> = {

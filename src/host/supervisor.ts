@@ -1,4 +1,4 @@
-import { classifyFetchFailure, type HealthState } from './health-poller.js'
+import type { HealthState } from './health-poller.js'
 import { resolveHarnessRoot } from './paths.js'
 import { readSupervisorConfig } from './config.js'
 import { writePlannedRestart as defaultWritePlannedRestart, checkPlannedRestart as defaultCheckPlannedRestart, clearPlannedRestart } from './restart-guards.js'
@@ -13,23 +13,11 @@ export interface SupervisorDeps {
   notify: (msg: string) => Promise<void>
   intervalMs?: number
   debounceMs?: number
-  // Number of consecutive "down" polls required before a crash is confirmed
-  // and restart fires. A single transient poll failure (e.g. a
-  // fetch timeout while the plugin tree is still booting) must not trigger
-  // a restart — that restart itself produces transient errors on the
-  // next poll, which would otherwise re-trigger endlessly. Default 3 (at the
-  // daemon's 3s interval, ~9s of continuous down before acting).
-  downThreshold?: number
   // Boot budget in ms (default 180_000). A boot younger than this that has not
   // printed its own success marker is unproven: weak failures and degraded
   // verdicts must not advance the counters (incident 2026-09-13).
   bootGraceMs?: number
   getTime?: () => number
-  // Checks the dsh-safe-web-update marker (see
-  // <workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md): a down poll
-  // while this resolves true is an intentional restart in progress, not a
-  // crash — skip restartWeb entirely rather than racing it.
-  isPlannedRestartActive?: () => boolean | Promise<boolean>
   // Planned-restart marker (restart-guards.ts): single owner for restart
   // decisions. Injected for tests so tick/restartWeb can be verified without
   // touching the filesystem.
@@ -67,7 +55,6 @@ export class Supervisor {
   private lastRestart = 0
   private restarting = false
   private lastDegradedNotify = 0
-  private consecutiveDown = 0
   private consecutiveDegraded = 0
   private timer: ReturnType<typeof setInterval> | null = null
   private restartRequestHandled = false
@@ -117,15 +104,6 @@ export class Supervisor {
       if (typeof (cfg as any).intervalMs === 'number' && (cfg as any).intervalMs > 0) return (cfg as any).intervalMs
     } catch {}
     return 5000
-  }
-
-  private async getEffectiveDownThreshold(): Promise<number> {
-    if (this.deps.downThreshold !== undefined) return this.deps.downThreshold
-    try {
-      const cfg = await readSupervisorConfig()
-      if (typeof (cfg as any).downThreshold === 'number' && (cfg as any).downThreshold > 0) return (cfg as any).downThreshold
-    } catch {}
-    return 6
   }
 
   private async getEffectiveDegradedThreshold(): Promise<number> {
@@ -216,7 +194,6 @@ export class Supervisor {
 
     // DEGRADED: http 200 but log has plugin error → report + notify, restart after consecutive threshold
     if (health.degraded) {
-      this.consecutiveDown = 0
       // D1: a degraded verdict while the current boot is unproven is a boot
       // transient, not a plugin error — the incident's report line
       // "restart — degraded: This operation was aborted" was produced exactly
@@ -231,11 +208,6 @@ export class Supervisor {
       if (suppressedByMarkerDeg) {
         this.consecutiveDegraded = 0
         return
-      }
-      if (this.deps.isPlannedRestartActive) {
-        let planned = false
-        try { planned = await Promise.resolve(this.deps.isPlannedRestartActive()) } catch { planned = false }
-        if (planned) { this.consecutiveDegraded = 0; return }
       }
       const now = this.deps.getTime ? this.deps.getTime() : Date.now()
       // degraded needs consecutive hits to avoid flapping — Option A 2026-09-03: 3→5 (via config)
@@ -268,17 +240,20 @@ export class Supervisor {
         const gitDiff2 = await this.collectGitDiff().catch(() => '')
         const degradedHealth: HealthState = { up: false, httpCode: health.httpCode, error: `degraded → down: ${degradedError}`, logTail: logTail2, degraded: false }
         const reportPath2 = await this.deps.writeReport({ ts: ts2, health: degradedHealth, action: `restart — degraded: ${degradedError}`, logTail: logTail2, gitDiff: gitDiff2 }).catch(() => '')
+        let notifyMsg = `DEGRADED → restart (report: ${reportPath2}, error: ${degradedError})`
         if (this.deps.restartWeb) {
-          try { await this.deps.restartWeb(); await this.deps.notify(`restarted dsh-web (report: ${reportPath2})`).catch(() => {}) } catch (e: any) { await this.deps.notify(`restart dsh-web failed: ${e?.message ?? String(e)} (report: ${reportPath2})`).catch(() => {}) }
+          try {
+            await this.deps.restartWeb()
+          } catch (e: any) {
+            notifyMsg = `restart dsh-web failed: ${e?.message ?? String(e)} (report: ${reportPath2}, error: ${degradedError})`
+          }
         }
-        await this.deps.notify(`DEGRADED → restart (report: ${reportPath2}, error: ${degradedError})`).catch(() => {})
-        try { await this.deps.notify(`🔄 dsh web auto-restart — degraded: ${degradedError} — ${new Date().toISOString()}`).catch(() => {}) } catch {}
+        await this.deps.notify(notifyMsg).catch(() => {})
       } finally { this.restarting = false }
       return
     }
 
     if (health.up) {
-      this.consecutiveDown = 0
       this.consecutiveDegraded = 0
       // D5: a healthy poll is the authoritative "the restart succeeded"
       // signal — clear the suppression marker here instead of waiting for its
@@ -321,83 +296,7 @@ export class Supervisor {
       return
     }
 
-    // A fresh planned-restart marker (TTL: the boot budget when written by
-    // restartWeb, 30s by default) suppresses crash handling entirely (no
-    // writeReport/restart).
-    // Check both the new JSON marker (writePlannedRestart) and the legacy
-    // isPlannedRestartActive (dsh-safe-web-update plain file) for compat.
-    let suppressedByMarker = false
-    try { suppressedByMarker = this.getCheckPlannedRestart()() } catch { suppressedByMarker = false }
-    if (suppressedByMarker) {
-      this.consecutiveDown = 0
-      return
-    }
-
-    // Down while an intentional restart (e.g. dsh-safe-web-update) is in
-    // flight is expected, not a crash — never race it with our own
-    // restartWeb.
-    if (this.deps.isPlannedRestartActive) {
-      let planned = false
-      try { planned = await Promise.resolve(this.deps.isPlannedRestartActive()) } catch { planned = false }
-      if (planned) {
-        this.consecutiveDown = 0
-        return
-      }
-    }
-
-    // Down — require consecutive confirmations before treating as a crash.
-    // A lone timed-out poll (e.g. a slow plugin-tree boot) must not trigger
-    // restart: that restart produces its own transient errors on
-    // the next poll, which would otherwise re-trigger this same path forever.
-    // D1/D2: while the boot is unproven only a refused connection may advance
-    // the down counter — nothing is listening, so the process is gone. A
-    // timeout/abort (or anything unattributable) is a slow boot, not a crash.
-    if (health.bootPhase === 'booting' && classifyFetchFailure(health.error) !== 'refused') {
-      this.consecutiveDown = 0
-      return
-    }
-    this.consecutiveDown++
-    let downThreshold = await this.getEffectiveDownThreshold()
-    // When a planned restart marker is active, double the threshold (3→6 at
-    // 3s interval ≈ 9s→18s). Health-poller already suppresses fetch failed in
-    // this window, but supervisor also doubles so a transient that escapes
-    // health still needs longer to trigger. The early return above already
-    // suppresses fully while the marker is fresh; doubling covers the legacy
-    // isPlannedRestartActive path and any race where the marker was
-    // written between the early check and this line.
-    try {
-      if (this.getCheckPlannedRestart()()) downThreshold *= 2
-    } catch {}
-    if (this.consecutiveDown < downThreshold) return
-
-    // Down — check debounce and restarting state
-    if (this.restarting) return
-    const now = this.deps.getTime ? this.deps.getTime() : Date.now()
-    const debounceMs = this.deps.debounceMs ?? 60000
-    if (now - this.lastRestart < debounceMs) return
-
-    this.restarting = true
-    this.consecutiveDown = 0
-    this.lastRestart = now
-
-    try {
-      const ts = new Date().toISOString().replace(/[:.]/g, '-')
-      const logTail = (health as any).logTail ?? ''
-      const gitDiff = await this.collectGitDiff().catch(() => '')
-      const reportPath = await this.deps.writeReport({ ts, health, action: `restart — ${health.error ?? 'down'}`, logTail, gitDiff }).catch(() => '')
-      // Always attempt to (re)start dsh web — survives reboot even when the previous boot left nothing behind
-      if (this.deps.restartWeb) {
-        try {
-          await this.deps.restartWeb()
-          await this.deps.notify(`restarted dsh-web (report: ${reportPath})`).catch(() => {})
-        } catch (e: any) {
-          await this.deps.notify(`restart dsh-web failed: ${e?.message ?? String(e)} (report: ${reportPath})`).catch(() => {})
-        }
-      }
-      await this.deps.notify(`CRASH detected → restart (report: ${reportPath}, error: ${health.error ?? 'down'})`).catch(() => {})
-    } finally {
-      this.restarting = false
-    }
+    // A down host is systemd's (Restart=always) to restart; the daemon does nothing.
   }
 
   async start(): Promise<void> {

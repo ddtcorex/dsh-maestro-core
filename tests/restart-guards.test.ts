@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
-  buildKillStalePortsCommand,
   clearPlannedRestart,
   checkPlannedRestart,
   isPlannedRestartFresh,
@@ -41,34 +40,6 @@ vi.mock('node:os', async (importOriginal) => {
     ...actual,
     homedir: () => fakeHome,
   }
-})
-
-describe('buildKillStalePortsCommand', () => {
-  it('only kills :3080, never :3000', () => {
-    const cmd = buildKillStalePortsCommand()
-    expect(cmd).toContain('sport = :3080')
-    expect(cmd).not.toContain('sport = :3000')
-  })
-
-  it('scopes the ss filter to the given ports only', () => {
-    const cmd = buildKillStalePortsCommand([3080, 3000])
-    expect(cmd).toContain('sport = :3080')
-    expect(cmd).toContain('sport = :3000')
-  })
-
-  it('never runs an unfiltered ss -tlnp (would match every listening process on the host)', () => {
-    const cmd = buildKillStalePortsCommand([3080, 3000])
-    // "ss -tlnp" must always be followed immediately by a port filter expression,
-    // never piped straight into sed/kill unscoped (regression: killed unrelated
-    // host services like redis/horizon on every restart).
-    expect(cmd).not.toMatch(/ss -tlnp\s+2>\/dev\/null \| sed/)
-  })
-
-  it('defaults to the dsh web port when called with no args', () => {
-    const cmd = buildKillStalePortsCommand()
-    expect(cmd).toContain(':3080')
-    expect(cmd).not.toContain(':3000')
-  })
 })
 
 describe('isPlannedRestartFresh', () => {

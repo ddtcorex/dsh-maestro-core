@@ -258,27 +258,27 @@ describe('dryBootVerify', () => {
     // whose temp DSH_HOME is deleted underneath it.
     childKillMock.mockClear()
     spawnMock.mockReturnValue(fakeChild(null))
-    const okRes = await dryBootVerify(fakeHome, { timeoutMs: 10_000 })
+    const okRes = await dryBootVerify({ timeoutMs: 10_000 })
     expect(okRes.ok).toBe(true)
     expect(childKillMock).toHaveBeenCalledWith('SIGKILL')
 
     // Failure: the child exits nonzero before serving — killed and reported.
     childKillMock.mockClear()
     spawnMock.mockReturnValue(fakeChild(7))
-    const failRes = await dryBootVerify(fakeHome, { timeoutMs: 10_000 })
+    const failRes = await dryBootVerify({ timeoutMs: 10_000 })
     expect(failRes.ok).toBe(false)
     expect(failRes.detail).toMatch(/exit 7/)
     expect(childKillMock).toHaveBeenCalledWith('SIGKILL')
   })
 
-  it('boots the packaged bin named by DSH_BIN instead of the source checkout', async () => {
+  it('boots the packaged bin named by DSH_BIN', async () => {
     mkdirSync(join(fakeHome, '.dsh/profiles/web'), { recursive: true })
     vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200 }) as any))
     vi.stubEnv('DSH_BIN', '/rt/current/bin/dsh')
     try {
       spawnMock.mockClear()
       spawnMock.mockReturnValue(fakeChild(null))
-      await dryBootVerify('/work/deepseek-harness', { timeoutMs: 10_000 })
+      await dryBootVerify({ timeoutMs: 10_000 })
       const [command, args, opts] = spawnMock.mock.calls[0]
       expect(command).toBe(process.execPath)
       expect(args.slice(0, 3)).toEqual(['/rt/current/bin/dsh', 'web', '--no-open'])
@@ -299,11 +299,11 @@ describe('dsh_web_dryboot', () => {
     }
     const dryBoot = vi.fn(async () => ({ ok: true, detail: 'dry-boot ok' }))
     const writeRestartRequest = vi.fn()
-    registerRestartTool(ctx, { dryBoot, writeRestartRequest, harnessRoot: '/repo' } as any)
+    registerRestartTool(ctx, { dryBoot, writeRestartRequest } as any)
     const t = registered.find(x => x.name === 'dsh_web_dryboot')
     expect(t).toBeDefined()
     const result = await t.execute({ timeoutMs: 5000 }, {})
-    expect(dryBoot).toHaveBeenCalledWith('/repo', { timeoutMs: 5000 })
+    expect(dryBoot).toHaveBeenCalledWith({ timeoutMs: 5000 })
     expect(result).toEqual({ ok: true, detail: 'dry-boot ok' })
     expect(writeRestartRequest).not.toHaveBeenCalled()
   })

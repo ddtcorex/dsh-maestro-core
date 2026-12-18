@@ -140,15 +140,14 @@ export function listDryBootCandidates(readers: GcReaders = {}): DryBootCandidate
  * plugin tree loads and serves. Returns ok + a one-line detail for the tool
  * message. The spawned tree is killed (best-effort) and the temp home removed.
  * Unit tests mock this (never spawn a real node boot in tests). The boot uses
- * `resolveDshLaunch`, so `harnessRoot` (the source checkout) only matters
- * when `DSH_BIN` is unset.
+ * `resolveDshLaunch` (`DSH_BIN` or the `dsh` binary on PATH).
  *
  * NOTE (bin.ts finding): the `web` alias already implies `--profile web`, and
  * the web app's own commander program (no allowUnknownOption) rejects a stray
  * `--profile` in its inner args — so the spawn passes only `web --no-open
  * --port <port>`.
  */
-export async function dryBootVerify(harnessRoot: string, opts: { timeoutMs?: number } = {}): Promise<{ ok: boolean; detail: string }> {
+export async function dryBootVerify(opts: { timeoutMs?: number } = {}): Promise<{ ok: boolean; detail: string }> {
   const timeoutMs = opts.timeoutMs ?? 60_000
   const home = homedir()
   const liveProfile = join(home, '.dsh', 'profiles', 'web')
@@ -160,9 +159,9 @@ export async function dryBootVerify(harnessRoot: string, opts: { timeoutMs?: num
     copyProfileForDryBoot(liveProfile, join(tmpHome, 'profiles', 'web'))
     const port = String(9000 + Math.floor(Math.random() * 1000))
     const url = `http://127.0.0.1:${port}/`
-    const launch = resolveDshLaunch(['web', '--no-open', '--port', port], { sourceDir: harnessRoot })
+    const launch = resolveDshLaunch(['web', '--no-open', '--port', port])
     child = spawn(launch.command, launch.args, {
-      cwd: launch.cwd, env: { ...process.env, DSH_HOME: tmpHome }, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, DSH_HOME: tmpHome }, stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout?.on('data', (d: Buffer) => logs.push(d.toString()))
     child.stderr?.on('data', (d: Buffer) => logs.push(d.toString()))
@@ -245,7 +244,6 @@ export function registerRestartTool(ctx: any, deps: {
   dryBoot?: typeof dryBootVerify
   writeRestartRequest?: typeof writeRestartRequest
   readRestartRequest?: typeof readRestartRequest
-  harnessRoot?: string
   gcReaders?: GcReaders
   killPid?: (pid: number, sig: string) => void
   daemonState?: () => DaemonState
@@ -300,10 +298,9 @@ export function registerRestartTool(ctx: any, deps: {
           const why = inflight.reason ? `: ${inflight.reason.slice(0, 120)}` : ''
           return { ok: false, detail: `restart already in progress (requested by ${by}${why}) — check dsh_web_restart_status instead of scheduling another` }
         }
-        const harnessRoot = deps.harnessRoot ?? (await import('./paths.js')).resolveDeepseekHarnessDir()
-        const changed = args.pluginChanged === true || (args.pluginChanged !== false && isPluginTreeChanged(harnessRoot))
+        const changed = args.pluginChanged === true || (args.pluginChanged !== false && isPluginTreeChanged(''))
         if (changed) {
-          const gate = await doDryBoot(harnessRoot)
+          const gate = await doDryBoot()
           if (!gate.ok) return { ok: false, detail: `dry-boot failed — restart refused. ${gate.detail}` }
         }
         const callerSessionId = doSessionId(exec)
@@ -348,8 +345,9 @@ export function registerRestartTool(ctx: any, deps: {
         render: (_args: any, value: any) => [{ type: 'text', text: value.detail }],
       },
       execute: async (args: any) => {
-        const harnessRoot = deps.harnessRoot ?? (await import('./paths.js')).resolveDeepseekHarnessDir()
-        const gate = await doDryBoot(harnessRoot, typeof args.timeoutMs === 'number' ? { timeoutMs: args.timeoutMs } : undefined)
+        const gate = typeof args.timeoutMs === 'number'
+          ? await doDryBoot({ timeoutMs: args.timeoutMs })
+          : await doDryBoot()
         return { ok: gate.ok, detail: gate.detail }
       },
     })

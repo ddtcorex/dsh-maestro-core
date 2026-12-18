@@ -3,7 +3,7 @@ import { pollHealth } from './health-poller.js'
 import * as path from 'node:path'
 import * as os from 'node:os'
 import { resolveHarnessRoot } from './paths.js'
-import { checkPlannedRestart, readRestartRequest } from './restart-guards.js'
+import { readRestartRequest } from './restart-guards.js'
 import { readSupervisorConfig } from './config.js'
 
 export async function runCli(args: string[]): Promise<void> {
@@ -56,8 +56,7 @@ Commands:
       },
       restartWeb: async () => {
         // One implementation of the single-boot restart: marker (TTL = boot
-        // budget) → boot.lock → serialized systemd start → direct-node nohup
-        // only on hosts where the unit does not exist (D4/D5).
+        // budget) → boot.lock → serialized systemd start.
         const { performSingleBootRestart, DEFAULT_BOOT_GRACE_MS } = await import('./restart-web.js')
         let grace = DEFAULT_BOOT_GRACE_MS
         try {
@@ -68,7 +67,6 @@ Commands:
         if (!res.restarted) console.log(`[supervisor] restart skipped: ${res.reason ?? 'boot lock held'}`)
       },
       notify: async (msg) => console.log(`[notify] ${msg}`),
-      isPlannedRestartActive: () => checkPlannedRestart(),
       // dsh_web_restart marker ownership: the daemon acts on the marker.
       readRestartRequest: () => readRestartRequest(),
     })

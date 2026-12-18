@@ -1,21 +1,21 @@
 import { describe, it, expect } from 'vitest'
-import { performSingleBootRestart, buildNohupCommand } from '../src/host/restart-web.js'
+import { performSingleBootRestart } from '../src/host/restart-web.js'
 
 function harness(over: Record<string, unknown> = {}) {
   const calls: string[] = []
   const deps: any = {
     bootGraceMs: 180_000,
     writeMarker: (ttl?: number) => { calls.push(`marker:${ttl}`) },
-    exec: (cmd: string) => { calls.push(`exec:${cmd}`) },
     serializedRestart: async () => { calls.push('systemd:serialized') },
-    startViaSystemd: () => { calls.push('systemd:start') },
-    spawnNohup: () => { calls.push('nohup') },
-    unitExists: () => true,
+    // Canary: restart-web must never shell out on its own. While the old
+    // implementation exists, its default exec would run the real
+    // kill-stale-ports command and kill the live dsh web this test runs under.
+    exec: (cmd: string) => { void cmd; calls.push('exec') },
     lock: {
       lockPath: '/tmp/dsh-boot-lock-test',
-      createExclusive: () => true,
+      createExclusive: () => { calls.push('lock'); return true },
       readLock: () => undefined,
-      remove: () => {},
+      remove: () => { calls.push('unlock') },
       portUp: async () => true,
       now: () => 1,
       waitTimeoutMs: 0,
@@ -26,32 +26,18 @@ function harness(over: Record<string, unknown> = {}) {
 }
 
 describe('performSingleBootRestart', () => {
-  it('marks the boot budget, then starts exactly once through systemd', async () => {
+  it('writes the marker, then runs the serialized restart under the lock', async () => {
     const { deps, calls } = harness()
     const res = await performSingleBootRestart(deps)
     expect(res).toEqual({ restarted: true })
-    expect(calls[0]).toBe('marker:180000')
-    expect(calls.filter(c => c.startsWith('systemd:'))).toHaveLength(1)
-    expect(calls).not.toContain('nohup')
+    expect(calls).toEqual(['lock', 'marker:180000', 'systemd:serialized', 'unlock'])
   })
 
-  it('never falls back to nohup while the systemd unit exists', async () => {
-    const { deps, calls } = harness({
+  it('propagates a failed systemd restart', async () => {
+    const { deps } = harness({
       serializedRestart: async () => { throw new Error('start refused') },
-      startViaSystemd: () => { throw new Error('start refused') },
     })
-    await expect(performSingleBootRestart(deps)).rejects.toThrow(/refusing the direct-node fallback/)
-    expect(calls).not.toContain('nohup')
-  })
-
-  it('uses the nohup fallback only on a host without the unit', async () => {
-    const { deps, calls } = harness({
-      serializedRestart: async () => { throw new Error('unit not found') },
-      startViaSystemd: () => { throw new Error('unit not found') },
-      unitExists: () => false,
-    })
-    await expect(performSingleBootRestart(deps)).resolves.toEqual({ restarted: true })
-    expect(calls).toContain('nohup')
+    await expect(performSingleBootRestart(deps)).rejects.toThrow('start refused')
   })
 
   it('skips the whole restart — marker included — when another boot holds the lock', async () => {
@@ -71,18 +57,5 @@ describe('performSingleBootRestart', () => {
     expect(res.restarted).toBe(false)
     expect(res.reason).toContain('boot.lock')
     expect(calls).toEqual([])
-  })
-})
-
-describe('buildNohupCommand', () => {
-  const deps = { execPath: '/opt/node/bin/node', sourceDir: '/work/deepseek-harness' }
-  it('starts the packaged bin when DSH_BIN is set', () => {
-    const cmd = buildNohupCommand('/home/u/.dsh/dsh-web.log', { ...deps, env: { DSH_BIN: '/rt/current/bin/dsh' } })
-    expect(cmd).toContain(`exec "/opt/node/bin/node" "/rt/current/bin/dsh" "web" "--no-open" >> "/home/u/.dsh/dsh-web.log" 2>&1`)
-    expect(cmd).not.toContain('tsx')
-  })
-  it('keeps the source launch when DSH_BIN is unset', () => {
-    const cmd = buildNohupCommand('/l.log', { ...deps, env: {} })
-    expect(cmd).toContain(`cd "/work/deepseek-harness" && exec "/opt/node/bin/node" "--import" "tsx/esm" "apps/cli/src/bin.ts" "web" "--no-open" >> "/l.log" 2>&1`)
   })
 })
