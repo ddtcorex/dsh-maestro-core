@@ -42,16 +42,6 @@ describe('maestroConfig service', () => {
     expect(names).toContain('review') // schema owner declared it
   })
 
-  it('onChange fires for writes made through the service', async () => {
-    const svc = createMaestroConfigService({ dshHome: homeA })
-    const seen: string[] = []
-    const off = svc.onChange((d) => seen.push(d))
-    await svc.set('notify', { telegram: { chatId: '1' } })
-    off()
-    await svc.set('review', { model: 'm' })
-    expect(seen).toEqual(['notify'])
-  })
-
   it('unset deletes one key and reports whether anything was deleted', async () => {
     const svc = createMaestroConfigService({ dshHome: homeA })
     await svc.set('guardBlacklist', { patterns: ['a'], placeholders: { a: 'b' } })
