@@ -9,8 +9,8 @@ const read = (f: string) => readFileSync(resolve(clientDir, f), 'utf8')
 describe('settings section registration contract', () => {
   const entry = read('index.tsx')
 
-  it('registers as "Maestro" after the archived-sessions page, never tied with it', () => {
-    expect(entry).toContain("id: 'maestro'")
+  it('registers as "Supervisor" after the archived-sessions page, never tied with it', () => {
+    expect(entry).toContain("id: 'maestro-supervisor'")
     // The shell sorts settings.section rows by order alone, so a shared number
     // leaves the relative order undefined: upstream's archived-sessions page
     // owns 25 and this tab used to collide with it, swapping places between
@@ -19,12 +19,14 @@ describe('settings section registration contract', () => {
     expect(entry).toContain('export const MAESTRO_SETTINGS_ORDER = 26')
     expect(entry).toContain('order: MAESTRO_SETTINGS_ORDER')
     expect(entry).not.toContain('order: 25')
-    expect(entry).toMatch(/label:\s*\(\)\s*=>\s*'Maestro'/)
+    expect(entry).toMatch(/label:\s*\(\)\s*=>\s*'Supervisor'/)
     expect(entry).not.toContain('Maestro Config')
+    expect(entry).toContain("SUPERVISOR_SECTION_ID = 'maestro-supervisor'")
+    expect(entry).toContain("SUPERVISOR_RPC_CHANNEL = '/dsh-maestro-supervisor'")
   })
 
   it('speaks only the config channel, never the review channel', () => {
-    expect(entry).toContain("'/dsh-maestro-config'")
+    expect(entry).toContain("'/dsh-maestro-supervisor'")
     expect(entry).not.toContain('/dsh-maestro-supervisor-resume')
     expect(entry).toMatch(/inject:\s*\(\)\s*=>\s*\(\{\s*configRpcCall\s*\}\)/)
     expect(entry).not.toContain('maestro-reviewer')
@@ -32,12 +34,15 @@ describe('settings section registration contract', () => {
     expect(existsSync(resolve(clientDir, 'api.ts'))).toBe(false)
   })
 
-  it('offers only the Supervisor tab after the guard left the package', () => {
+  it('renders the Supervisor surface with no tab bar', () => {
     const live = read('MaestroSettings.tsx')
-    expect(live).toContain("{ id: 'supervisor', label: 'Supervisor', icon: 'cpu' }")
+    expect(live).toContain('Supervisor')
+    expect(live).not.toContain('data-maestro-tabs')
+    expect(live).not.toContain("TABS")
     expect(live).not.toContain("id: 'guard'")
     expect(live).not.toContain('Guard')
     expect(live).not.toContain('Blacklist')
+    expect(live).not.toContain('shared Maestro store')
     for (const gone of ['tunnel', 'gitlab', 'review', 'notifier']) expect(live).not.toContain(`{ id: '${gone}'`)
     expect(existsSync(resolve(clientDir, 'guard-view.ts'))).toBe(false)
   })

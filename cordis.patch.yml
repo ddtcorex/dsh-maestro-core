@@ -1,4 +1,4 @@
-# dsh-maestro-core bundle patch.
+# dsh-maestro-supervisor bundle patch.
 #
 # One package, two host rows. The daemon CLI (bin) and the standalone systemd
 # unit are the supervisor's own runtime; the rows below are the modules that
@@ -7,15 +7,15 @@
 # The supervisor row owns session-log health, restart tools and the self-kill
 # guard. The tool guard row moved to @ddtcorex/maestro-skills (plugins/maestro-guard).
 # The standalone daemon (systemd) handles crash detection and web restart.
-# Install with `dsh plugin --profile web add @ddtcorex/dsh-maestro-core`
+# Install with `dsh plugin --profile web add @ddtcorex/dsh-maestro-supervisor`
 - insert:
     - id: maestro-supervisor
-      name: '@ddtcorex/dsh-maestro-core'
+      name: '@ddtcorex/dsh-maestro-supervisor'
 
-    # The Maestro settings card service over the shared namespaced store.
-    # Same subpath name rule as the rows above.
-    - id: maestro-config
-      name: '@ddtcorex/dsh-maestro-core/lib/config/index.js'
+    # The supervisor settings service over its own namespaced store.
+    # Same subpath name rule as the row above.
+    - id: maestro-supervisor-config
+      name: '@ddtcorex/dsh-maestro-supervisor/lib/config/index.js'
       # rpc.handle registers a webServer route inside an effect fiber which
       # carries only the row's inject (not the module's); without webServer
       # the row fails on harnesses that provide webServer after rows apply (DSH 0.1.5-rc.1+); on DSH 0.2.x it is not sufficient on its own, see the `connection` entry at the end of this file.

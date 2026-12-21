@@ -4,12 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * `readSupervisorConfig()` reads the SHARED Maestro store
- * (`<dshHome>/dsh-maestro-supervisor/settings.json`, owned by
- * `@ddtcorex/dsh-maestro-config-lib`). Seed
- * `<dshHome>/dsh-maestro-supervisor/settings.json`, never the retired 0.1.x
- * `<dshHome>/maestro/settings.json`: seeding the old path passes while the
- * package resolves a stale config-lib and the real store stays invisible.
+ * `readSupervisorConfig()` reads the supervisor's own store
+ * (`<dshHome>/dsh-maestro-supervisor/settings.json`). Seed that file, never
+ * the retired 0.1.x `<dshHome>/maestro/settings.json`.
  */
 describe('supervisor config', () => {
   let tmpHome: string

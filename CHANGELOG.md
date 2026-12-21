@@ -6,6 +6,7 @@
 
 - The store now owns `dsh-maestro-supervisor/settings.json` under `DSH_HOME` (domain `supervisor`) instead of the shared `dsh-maestro-config/settings.json`. On first load the supervisor domain is migrated from the old file, which stays read-only and is never written or deleted; an existing new file always wins, and a read never creates a file. Pinned by `tests/store/migration.spec.ts`.
 - Removed the vendored-store generator (`scripts/vendor-store.mjs`) and the supervisor's legacy flat-key adapter (`src/host/store/legacy.ts`); the store is internal to this package and has no `./store` public contract for other plugins.
+- Renamed the package to `@ddtcorex/dsh-maestro-supervisor` (repository `ddtcorex/dsh-maestro-supervisor`): rows `maestro-supervisor` and `maestro-supervisor-config`, RPC channel `/dsh-maestro-supervisor`, settings section `maestro-supervisor` with label `Supervisor` at order 26 and no tab bar. Removed the `./store` export and the dynamic import of `@ddtcorex/dsh-maestro-notifier`; the supervisor notifies through its environment Telegram variables. The systemd template points at `packages/dsh-maestro-supervisor/lib/bin.js`. Independence is pinned by `tests/independence.spec.ts`.
 
 ## [0.18.0] - 2026-12-21
 

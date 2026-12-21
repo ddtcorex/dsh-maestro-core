@@ -12,20 +12,7 @@ export async function notify(msg: string, opts: NotifierOpts = {}): Promise<void
 }
 
 async function defaultSend(msg: string): Promise<void> {
-  // 1) Try hard dependency: @ddtcorex/dsh-maestro-notifier if installed (workspace:^)
-  try {
-    // dynamic import so daemon still runs when notifier is not installed (loose mode)
-    // @ts-ignore — optional hard dep, may not be installed
-    const mod: any = await import('@ddtcorex/dsh-maestro-notifier' as any).catch(() => null)
-    if (mod?.sendTelegram || mod?.notify) {
-      const fn = mod.sendTelegram ?? mod.notify
-      await fn(msg)
-      return
-    }
-  } catch {
-    // ignore and fall through
-  }
-  // 2) Try env Telegram token (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID)
+  // Try env Telegram token (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID)
   const token = process.env.TELEGRAM_BOT_TOKEN
   const chatId = process.env.TELEGRAM_CHAT_ID
   if (token && chatId) {
@@ -40,6 +27,6 @@ async function defaultSend(msg: string): Promise<void> {
       // fall through to log
     }
   }
-  // 3) Fallback — log only, never throw
+  // Fallback — log only, never throw
   console.log(`[supervisor notify] ${msg}`)
 }

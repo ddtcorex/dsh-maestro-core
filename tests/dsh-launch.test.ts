@@ -30,7 +30,7 @@ describe('isDshWebCommand', () => {
   })
 
   it.each([
-    'node /x/packages/dsh-maestro-core/lib/bin.js daemon',
+    'node /x/packages/dsh-maestro-supervisor/lib/bin.js daemon',
     'node /x/bin/dsh plugin add foo',
     'node /x/bin/dshweb',
   ])('ignores %s', cmd => {

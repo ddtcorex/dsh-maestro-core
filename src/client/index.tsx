@@ -1,5 +1,5 @@
 /**
- * dsh-maestro-core — composed client bundle entry.
+ * dsh-maestro-supervisor — composed client bundle entry.
  *
  * One browser bundle registers the two client surfaces this package owns: the
  * supervisor auto-reload and the Maestro settings card. Each module apply is
@@ -25,7 +25,7 @@ export function apply(ctx: ClientCtx): void {
     try {
       register(ctx as never)
     } catch (err) {
-      console.error(`[dsh-maestro-core] ${name} client module failed to apply`, err)
+      console.error(`[dsh-maestro-supervisor] ${name} client module failed to apply`, err)
     }
   }
 }

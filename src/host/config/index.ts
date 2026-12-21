@@ -4,10 +4,10 @@ type RpcResult<T> = { ok: true; value: T } | { ok: false; error: { code: string;
 type RpcErrorDetailsMap = { 'bad-request': { issues: object[] } }
 import { createMaestroConfigService, type MaestroConfigService } from './service.js'
 
-export const name = 'maestro-config'
+export const name = 'maestro-supervisor-config'
 export const inject = ['connection']
 
-const RPC_CHANNEL = '/dsh-maestro-config'
+const RPC_CHANNEL = '/dsh-maestro-supervisor'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -34,12 +34,11 @@ function fail(message: string): RpcResult<never> {
 }
 
 /**
- * Domains this channel may touch: exactly the one the core Settings card reads
- * and writes (Supervisor tab). The store is shared with every other plugin
- * (Telegram bot token, tunnel credentials path), and this channel is reachable
- * from any logged-in browser session, so the allowlist is applied to ALL four
- * endpoints, `list` included. Foreign domains are owned and validated by their
- * own plugins.
+ * Domains this channel may touch: exactly the one the supervisor Settings
+ * section reads and writes. The store is the supervisor's own file, and this
+ * channel is reachable from any logged-in browser session, so the allowlist is
+ * applied to ALL four endpoints, `list` included. Foreign domains are owned and
+ * validated by their own plugins.
  */
 export const RPC_DOMAINS: readonly string[] = ['supervisor']
 
@@ -52,7 +51,7 @@ function refuse(domain: string): RpcResult<never> {
 }
 
 /**
- * Publish maestroConfig over the shared store + loopback RPC for clients.
+ * Publish maestroConfig over the supervisor's own store + loopback RPC for clients.
  * The RPC serves only RPC_DOMAINS; in-process consumers of `ctx.maestroConfig`
  * keep the full service. Validation is delegated to the store's domain validators.
  */

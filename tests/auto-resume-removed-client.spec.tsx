@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import * as React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MaestroSettingsTab } from '../src/client/config/MaestroSettings.js'
 
 describe('auto-resume removed from the settings card', () => {
@@ -16,8 +16,8 @@ describe('auto-resume removed from the settings card', () => {
         : carrier({})
 
     render(React.createElement(MaestroSettingsTab as any, { configRpcCall: configRpcCall as any }))
-    fireEvent.click(screen.getByRole('tab', { name: /Supervisor/ }))
-    await waitFor(() => expect(screen.getAllByText(/Check interval/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getByText('Supervisor')).toBeInTheDocument())
+    expect(screen.getByText('Check interval')).toBeInTheDocument()
     expect(screen.queryByLabelText(/auto-resume/i)).toBeNull()
     expect(screen.queryByText(/Auto-resume sessions/i)).toBeNull()
   })

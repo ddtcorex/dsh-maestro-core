@@ -45,20 +45,23 @@ describe('MaestroSettingsTab', () => {
     // live Settings dialog and every gate stayed green.
     expect(() => render(<MaestroSettingsTab {...makeProps() as any} />)).not.toThrow()
     await waitFor(() => {
-      expect(screen.getByRole('tablist', { name: 'Maestro settings sections' })).toBeInTheDocument()
+      expect(screen.getByText('Supervisor')).toBeInTheDocument()
     })
   })
 
-  it('shows only the Supervisor surface', async () => {
+  it('shows only the Supervisor surface, with no tab bar', async () => {
     render(<MaestroSettingsTab {...makeProps() as any} />)
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Supervisor/ })).toBeInTheDocument()
+      expect(screen.getByText('Supervisor')).toBeInTheDocument()
     })
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
     expect(screen.queryByRole('tab', { name: /Guard/ })).toBeNull()
     await waitFor(() => {
       expect(screen.getByText('Check interval')).toBeInTheDocument()
     })
     expect(screen.queryByText('Down threshold')).toBeNull()
     expect(screen.queryByText(/Blacklist patterns/)).toBeNull()
+    expect(screen.queryByText(/shared Maestro store/)).toBeNull()
   })
 })
