@@ -52,7 +52,7 @@ export function apply(ctx: ClientCtx): void {
   }
   slots.inject('settings.section', () =>
     slots.register(
-      { name: 'settings.section', id: 'maestro-supervisor', order: MAESTRO_SETTINGS_ORDER, label: () => 'Supervisor', inject: () => ({ configRpcCall }) },
+      { name: 'settings.section', id: 'maestro-supervisor', order: MAESTRO_SETTINGS_ORDER, label: () => 'Maestro Supervisor', inject: () => ({ configRpcCall }) },
       MaestroSettingsTab as unknown as (props: { configRpcCall: RpcCall }) => unknown,
     ),
   )

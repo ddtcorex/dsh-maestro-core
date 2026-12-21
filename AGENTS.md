@@ -95,7 +95,7 @@ The supervisor's own namespaced settings document at `<DSH_HOME>/dsh-maestro-sup
 
 ### Module: config (`src/host/config/`)
 
-`maestroConfig` over the store, and the `Supervisor` settings section (`id: maestro-supervisor`, `order: 26`, label `Supervisor`, no tab bar). It calls only `/dsh-maestro-supervisor`. The `/dsh-maestro-supervisor` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
+`maestroConfig` over the store, and the `Maestro Supervisor` settings section (`id: maestro-supervisor`, `order: 26`, label `Maestro Supervisor`, no tab bar). It calls only `/dsh-maestro-supervisor`. The `/dsh-maestro-supervisor` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
 
 ## Configuration
 
