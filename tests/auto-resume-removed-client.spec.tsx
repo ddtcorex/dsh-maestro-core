@@ -8,7 +8,7 @@ import { MaestroSettingsTab } from '../src/client/config/MaestroSettings.js'
 describe('auto-resume removed from the settings card', () => {
   afterEach(() => cleanup())
 
-  it('renders the supervisor tab with no auto-resume control', async () => {
+  it('renders the Maestro Supervisor tab with no auto-resume control', async () => {
     const carrier = (value: unknown) => ({ ok: true, value })
     const configRpcCall = async (endpoint: string, payload: any) =>
       endpoint === 'get'
@@ -16,7 +16,7 @@ describe('auto-resume removed from the settings card', () => {
         : carrier({})
 
     render(React.createElement(MaestroSettingsTab as any, { configRpcCall: configRpcCall as any }))
-    await waitFor(() => expect(screen.getByText('Supervisor')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Maestro Supervisor')).toBeInTheDocument())
     expect(screen.getByText('Check interval')).toBeInTheDocument()
     expect(screen.queryByLabelText(/auto-resume/i)).toBeNull()
     expect(screen.queryByText(/Auto-resume sessions/i)).toBeNull()

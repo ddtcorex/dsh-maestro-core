@@ -246,8 +246,8 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
       // Shared BrandBadge — components/BrandMark.tsx, the workspace reference implementation
       h(BrandBadge as any, { style: { alignSelf: 'flex-start', marginTop: 2 } }),
       h('div', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
-        h('div', { style: { fontSize: 15, fontWeight: 600, color: t.labelPrimary as string, lineHeight: '22px' } }, 'Supervisor'),
-        h('div', { style: { fontSize: 12, color: t.labelSecondary as string, lineHeight: '16px', marginTop: 2 } }, 'Supervisor settings. Uses the same tokens and primitives as DSH settings.'),
+        h('div', { style: { fontSize: 15, fontWeight: 600, color: t.labelPrimary as string, lineHeight: '22px' } }, 'Maestro Supervisor'),
+        h('div', { style: { fontSize: 12, color: t.labelSecondary as string, lineHeight: '16px', marginTop: 2 } }, 'Maestro Supervisor settings. Uses the same tokens and primitives as DSH settings.'),
       )
     ),
     h('style', {}, '[data-maestro-logo]{background:#0A84FF !important; background-color:#0A84FF !important; color:#fff !important;}'),

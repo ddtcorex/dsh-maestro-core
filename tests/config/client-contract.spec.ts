@@ -9,7 +9,7 @@ const read = (f: string) => readFileSync(resolve(clientDir, f), 'utf8')
 describe('settings section registration contract', () => {
   const entry = read('index.tsx')
 
-  it('registers as "Supervisor" after the archived-sessions page, never tied with it', () => {
+  it('registers as "Maestro Supervisor" after the archived-sessions page, never tied with it', () => {
     expect(entry).toContain("id: 'maestro-supervisor'")
     // The shell sorts settings.section rows by order alone, so a shared number
     // leaves the relative order undefined: upstream's archived-sessions page
@@ -19,7 +19,7 @@ describe('settings section registration contract', () => {
     expect(entry).toContain('export const MAESTRO_SETTINGS_ORDER = 26')
     expect(entry).toContain('order: MAESTRO_SETTINGS_ORDER')
     expect(entry).not.toContain('order: 25')
-    expect(entry).toMatch(/label:\s*\(\)\s*=>\s*'Supervisor'/)
+    expect(entry).toMatch(/label:\s*\(\)\s*=>\s*'Maestro Supervisor'/)
     expect(entry).not.toContain('Maestro Config')
     expect(entry).toContain("SUPERVISOR_SECTION_ID = 'maestro-supervisor'")
     expect(entry).toContain("SUPERVISOR_RPC_CHANNEL = '/dsh-maestro-supervisor'")
@@ -34,9 +34,9 @@ describe('settings section registration contract', () => {
     expect(existsSync(resolve(clientDir, 'api.ts'))).toBe(false)
   })
 
-  it('renders the Supervisor surface with no tab bar', () => {
+  it('renders the Maestro Supervisor surface with no tab bar', () => {
     const live = read('MaestroSettings.tsx')
-    expect(live).toContain('Supervisor')
+    expect(live).toContain('Maestro Supervisor')
     expect(live).not.toContain('data-maestro-tabs')
     expect(live).not.toContain("TABS")
     expect(live).not.toContain("id: 'guard'")

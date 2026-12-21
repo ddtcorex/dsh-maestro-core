@@ -45,14 +45,14 @@ describe('MaestroSettingsTab', () => {
     // live Settings dialog and every gate stayed green.
     expect(() => render(<MaestroSettingsTab {...makeProps() as any} />)).not.toThrow()
     await waitFor(() => {
-      expect(screen.getByText('Supervisor')).toBeInTheDocument()
+      expect(screen.getByText('Maestro Supervisor')).toBeInTheDocument()
     })
   })
 
-  it('shows only the Supervisor surface, with no tab bar', async () => {
+  it('shows only the Maestro Supervisor surface, with no tab bar', async () => {
     render(<MaestroSettingsTab {...makeProps() as any} />)
     await waitFor(() => {
-      expect(screen.getByText('Supervisor')).toBeInTheDocument()
+      expect(screen.getByText('Maestro Supervisor')).toBeInTheDocument()
     })
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('tab')).toBeNull()
