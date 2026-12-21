@@ -1,6 +1,6 @@
 {
   "name": "@ddtcorex/dsh-maestro-core",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Maestro supervisor and settings store for the DeepSeek Harness Web",
   "icon": "assets/icon.svg",
   "license": "MIT",
