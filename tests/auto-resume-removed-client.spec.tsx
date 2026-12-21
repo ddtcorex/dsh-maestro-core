@@ -12,7 +12,7 @@ describe('auto-resume removed from the settings card', () => {
     const carrier = (value: unknown) => ({ ok: true, value })
     const configRpcCall = async (endpoint: string, payload: any) =>
       endpoint === 'get'
-        ? carrier(payload.domain === 'guardBlacklist' ? { patterns: [] } : payload.domain === 'supervisor' ? { intervalMs: 5000, downThreshold: 3 } : {})
+        ? carrier(payload.domain === 'supervisor' ? { intervalMs: 5000, downThreshold: 3 } : {})
         : carrier({})
 
     render(React.createElement(MaestroSettingsTab as any, { configRpcCall: configRpcCall as any }))

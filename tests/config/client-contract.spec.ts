@@ -32,12 +32,14 @@ describe('settings section registration contract', () => {
     expect(existsSync(resolve(clientDir, 'api.ts'))).toBe(false)
   })
 
-  it('offers exactly the Guard and Supervisor tabs, Guard first', () => {
+  it('offers only the Supervisor tab after the guard left the package', () => {
     const live = read('MaestroSettings.tsx')
-    expect(live).toContain("useState('guard')")
-    expect(live).toContain("{ id: 'guard', label: 'Guard', icon: 'shield' }")
     expect(live).toContain("{ id: 'supervisor', label: 'Supervisor', icon: 'cpu' }")
+    expect(live).not.toContain("id: 'guard'")
+    expect(live).not.toContain('Guard')
+    expect(live).not.toContain('Blacklist')
     for (const gone of ['tunnel', 'gitlab', 'review', 'notifier']) expect(live).not.toContain(`{ id: '${gone}'`)
+    expect(existsSync(resolve(clientDir, 'guard-view.ts'))).toBe(false)
   })
 
   it('leaves the settings-nav glyph to the shell', () => {
@@ -52,7 +54,7 @@ describe('settings section registration contract', () => {
     expect(existsSync(resolve(clientDir, 'settings-nav-icon.ts'))).toBe(false)
   })
 
-  it('keeps the card visuals (alias tokens, masked secrets, sections)', () => {
+  it('keeps the card visuals (alias tokens, sections)', () => {
     const card = read('MaestroSettings.tsx')
     expect(card).toContain('--dsw-alias-border-l2')
     expect(card).toContain('--dsw-alias-bg-layer-3')
@@ -69,43 +71,17 @@ describe('settings section registration contract', () => {
  */
 describe('settings UI remediation pins', () => {
   const live = read('MaestroSettings.tsx')
-  const entry = read('index.tsx')
 
-  it('removes the dead guardBlacklist.placeholders field entirely', () => {
-    // Nothing reads placeholders (not even check-public-blacklist.mjs), so the
-    // editor, its state, its writer and its CSS must all be gone.
+  it('removes the guard and blacklist editors entirely', () => {
+    expect(live).not.toContain('guardBlacklist')
     expect(live).not.toContain('PlaceholderMappingsEditor')
-    expect(live).not.toContain('commitPlaceholders')
-    expect(live).not.toContain('placeholderRows')
-    expect(live).not.toContain('data-maestro-placeholders')
-    expect(live).not.toMatch(/cfgSet\('guardBlacklist',\s*\{\s*placeholders/)
+    expect(live).not.toContain('protectedBranches')
+    expect(live).not.toContain('protectedPaths')
+    expect(live).not.toContain('workingDirContainment')
+    expect(live).not.toContain('Publish scan list')
   })
 
-  it('says the blacklist list does not gate live tool calls', () => {
-    expect(live).toContain('do NOT gate any live tool call')
-    expect(live).toContain('check-public-blacklist.mjs')
-  })
-
-  it('explains the supervisor interval/threshold rows belong to the standalone daemon', () => {
+  it('explains the supervisor interval rows belong to the standalone daemon', () => {
     expect(live).toContain('standalone dsh-web-supervisor daemon')
-  })
-
-  it('guard tab explains tiers, the locked tamper rule and the additive paths list', () => {
-    const live = read('MaestroSettings.tsx')
-    // Per-rule Default/Allow/Journal/Ask/Deny selector with the built-in tier
-    // named, so a user can tell a default from a customization.
-    expect(live).toContain('Default (')
-    // guard.tamper is a structural floor: the selector offers no downgrade.
-    expect(live).toContain('Locked: the guard never allows lowering this one.')
-    // Extra paths add to the built-in list; the defaults stay put.
-    expect(live).toContain('cannot be removed from here')
-    // Journal knobs are boot-time: the tab must say a restart is required.
-    expect(live).toContain('once at boot')
-  })
-
-  it('ToggleRow supports a disabled (locked) state', () => {
-    expect(live).toMatch(/function ToggleRow\([^)]*disabled/)
-    expect(live).toContain("'data-maestro-locked'")
-    expect(live).toContain('aria-disabled')
   })
 })

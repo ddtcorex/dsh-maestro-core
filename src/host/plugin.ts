@@ -1,7 +1,7 @@
 /**
  * dsh-maestro-core: host plugin for DSH Web resilience.
- * Runs inside the DSH host process: session-log health, restart tools,
- * the settings card store and the tool guard. The standalone daemon
+ * Runs inside the DSH host process: session-log health, restart tools and
+ * the settings card store. The standalone daemon
  * (systemd) handles crash detection and web restart; interrupted sessions
  * are resumed by @deepseek-ai/dsh-session-auto-resume in the web profile.
  */

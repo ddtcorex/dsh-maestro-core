@@ -44,10 +44,10 @@ describe('maestroConfig service', () => {
 
   it('unset deletes one key and reports whether anything was deleted', async () => {
     const svc = createMaestroConfigService({ dshHome: homeA })
-    await svc.set('guardBlacklist', { patterns: ['a'], placeholders: { a: 'b' } })
-    expect(await svc.unset('guardBlacklist', 'placeholders')).toBe(true)
-    expect(await svc.get('guardBlacklist')).toEqual({ patterns: ['a'] })
-    expect(await svc.unset('guardBlacklist', 'placeholders')).toBe(false)
+    await svc.set('tunnel', { hostname: 'a', extra: 'b' })
+    expect(await svc.unset('tunnel', 'extra')).toBe(true)
+    expect(await svc.get('tunnel')).toEqual({ hostname: 'a' })
+    expect(await svc.unset('tunnel', 'extra')).toBe(false)
   })
 
   it('services bound to different homes do not cross-talk', async () => {
@@ -77,21 +77,21 @@ describe('maestroConfig service', () => {
     await mkdir(join(homeA, 'dsh-maestro-config'), { recursive: true })
     await writeFile(
       join(homeA, 'dsh-maestro-config', 'settings.json'),
-      JSON.stringify({ version: 1, domains: { guard: { cwdContainment: false }, gitlab: { baseUrl: 'https://real.example.com' } } }),
+      JSON.stringify({ version: 1, domains: { supervisor: { intervalMs: 7000 }, gitlab: { baseUrl: 'https://real.example.com' } } }),
       { mode: 0o600 },
     )
     await mkdir(join(homeA, 'maestro'), { recursive: true })
     await writeFile(
       join(homeA, 'maestro', 'settings.json'),
-      JSON.stringify({ version: 1, domains: { supervisor: { intervalMs: 5000 } } }),
+      JSON.stringify({ version: 1, domains: { supervisor: { intervalMs: 5000 }, tunnel: { hostname: 'retired' } } }),
       { mode: 0o600 },
     )
 
     const svc = createMaestroConfigService({ dshHome: homeA })
     // A field present in the shared store must surface…
-    expect(await svc.get('guard')).toEqual({ cwdContainment: false })
+    expect(await svc.get('supervisor')).toEqual({ intervalMs: 7000 })
     expect(await svc.get('gitlab')).toEqual({ baseUrl: 'https://real.example.com' })
     // …and the retired path must not be read at all.
-    expect(await svc.get('supervisor')).toBeUndefined()
+    expect(await svc.get('tunnel')).toBeUndefined()
   })
 })

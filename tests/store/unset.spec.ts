@@ -10,7 +10,7 @@ const storePath = () => join(home, 'dsh-maestro-config', 'settings.json')
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'cfgunset-'))
   resetForTests()
-  defineDomain('guardBlacklist', {
+  defineDomain('tunnel', {
     parse(v: any) {
       if (v == null) return { ok: true }
       if (typeof v !== 'object') return { ok: false, error: 'object' }
@@ -29,23 +29,23 @@ async function seedStore(domains: Record<string, unknown>): Promise<void> {
 
 describe('unset()', () => {
   it('deletes an existing key and returns true', async () => {
-    await set('guardBlacklist', { patterns: ['a'], placeholders: { a: 'b' } }, { dshHome: home })
-    expect(await unset('guardBlacklist', 'placeholders', { dshHome: home })).toBe(true)
-    expect(await get('guardBlacklist', { dshHome: home })).toEqual({ patterns: ['a'] })
+    await set('tunnel', { patterns: ['a'], placeholders: { a: 'b' } }, { dshHome: home })
+    expect(await unset('tunnel', 'placeholders', { dshHome: home })).toBe(true)
+    expect(await get('tunnel', { dshHome: home })).toEqual({ patterns: ['a'] })
     const raw = JSON.parse(await readFile(storePath(), 'utf8'))
-    expect('placeholders' in raw.domains.guardBlacklist).toBe(false)
+    expect('placeholders' in raw.domains.tunnel).toBe(false)
   })
 
   it('is a no-op false when the domain, bucket or key is absent (no write)', async () => {
     expect(await unset('nope', 'k', { dshHome: home })).toBe(false)
-    await set('guardBlacklist', { patterns: [] }, { dshHome: home })
-    expect(await unset('guardBlacklist', 'placeholders', { dshHome: home })).toBe(false)
+    await set('tunnel', { patterns: [] }, { dshHome: home })
+    expect(await unset('tunnel', 'placeholders', { dshHome: home })).toBe(false)
   })
 
   it('rejects dotted and empty keys without touching the file', async () => {
-    await set('guardBlacklist', { patterns: [] }, { dshHome: home })
-    await expect(unset('guardBlacklist', 'a.b', { dshHome: home })).rejects.toThrow()
-    await expect(unset('guardBlacklist', '', { dshHome: home })).rejects.toThrow()
-    expect(await get('guardBlacklist', { dshHome: home })).toEqual({ patterns: [] })
+    await set('tunnel', { patterns: [] }, { dshHome: home })
+    await expect(unset('tunnel', 'a.b', { dshHome: home })).rejects.toThrow()
+    await expect(unset('tunnel', '', { dshHome: home })).rejects.toThrow()
+    expect(await get('tunnel', { dshHome: home })).toEqual({ patterns: [] })
   })
 })

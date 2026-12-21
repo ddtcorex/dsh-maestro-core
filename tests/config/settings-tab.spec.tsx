@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Maestro settings section renders guard and supervisor controls from one
+ * The Maestro settings section renders its supervisor controls from one
  * stateful tab component. The tab reads `error` while rendering and writes it
  * from every save handler, so a lost state declaration does not fail the
  * component's own tests — it fails at the first browser render, after the
@@ -13,15 +13,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import * as React from 'react'
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import { MaestroSettingsTab } from '../../src/client/config/MaestroSettings.js'
 
 const carrier = (value: unknown) => ({ ok: true, value })
 
 /** The store read the tab issues on mount, keyed by domain. */
 function configRpc(domain: string): unknown {
-  if (domain === 'guard') return { enabled: true, rules: {}, journal: { enabled: true, retainDays: 30, retainFiles: 14 } }
-  if (domain === 'guardBlacklist') return { patterns: ['example-project'] }
   if (domain === 'supervisor') return { intervalMs: 5000, downThreshold: 3 }
   return {}
 }
@@ -46,31 +44,21 @@ describe('MaestroSettingsTab', () => {
     // while rendering — a tab that throws here mounted an empty panel in the
     // live Settings dialog and every gate stayed green.
     expect(() => render(<MaestroSettingsTab {...makeProps() as any} />)).not.toThrow()
-
-    // The panel is only useful once its controls are actually in the document.
     await waitFor(() => {
       expect(screen.getByRole('tablist', { name: 'Maestro settings sections' })).toBeInTheDocument()
     })
   })
 
-  it('shows the guard surface the section owns', async () => {
+  it('shows only the Supervisor surface', async () => {
     render(<MaestroSettingsTab {...makeProps() as any} />)
-
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Guard/ })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: /Supervisor/ })).toBeInTheDocument()
     })
-    // guard is the default sub-tab, and its blacklist editor is part of it.
-    await waitFor(() => {
-      expect(screen.getByText(/Blacklist patterns/)).toBeInTheDocument()
-    })
-  })
-
-  it('shows Check interval and no Down threshold on the Supervisor tab', async () => {
-    render(<MaestroSettingsTab {...makeProps() as any} />)
-    fireEvent.click(screen.getByRole('tab', { name: /Supervisor/ }))
+    expect(screen.queryByRole('tab', { name: /Guard/ })).toBeNull()
     await waitFor(() => {
       expect(screen.getByText('Check interval')).toBeInTheDocument()
     })
     expect(screen.queryByText('Down threshold')).toBeNull()
+    expect(screen.queryByText(/Blacklist patterns/)).toBeNull()
   })
 })

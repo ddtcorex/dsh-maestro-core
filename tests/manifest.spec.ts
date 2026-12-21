@@ -48,23 +48,26 @@ describe('core manifest', () => {
     expect(JSON.stringify(pkg.dependencies ?? {})).not.toContain('config-lib')
   })
 
-  it('has the three rows with their ids and channels', () => {
-    for (const id of ['maestro-supervisor', 'dsh-maestro-guard', 'maestro-config']) {
+  it('has the two rows with their ids and channels', () => {
+    for (const id of ['maestro-supervisor', 'maestro-config']) {
       expect(rows).toContain(`id: ${id}`)
     }
-    // The sync row retired on 2026-11-17 with the sync engine itself: a row that
-    // names a module which no longer exists is skipped silently at boot.
+    // The sync row retired on 2026-11-17 and the guard row moved to the
+    // maestro-guard plugin on 2026-12-21: rows that name a module which no
+    // longer exists are skipped silently at boot.
     expect(rows).not.toContain('dsh-maestro-sync')
     expect(rows).not.toMatch(/lib\/sync\/index\.js/)
-    expect(rows).toContain('channel: /dsh-maestro-guard')
-    expect(rows).toMatch(/lib\/guard\/index\.js/)
+    expect(rows).not.toContain('dsh-maestro-guard')
+    expect(rows).not.toContain('/dsh-maestro-guard')
+    expect(rows).not.toMatch(/lib\/guard\/index\.js/)
     expect(rows).toMatch(/lib\/config\/index\.js/)
   })
 
   it('lists every absorbed module entry as a build artifact name', () => {
-    // The sync module was retired on 2026-11-17; its entry must not linger.
+    // The sync module was retired on 2026-11-17 and the guard moved out on
+    // 2026-12-21; neither entry may linger.
     expect(existsSync(join(root, 'src/host/sync/index.ts'))).toBe(false)
-    expect(existsSync(join(root, 'src/host/guard/index.ts'))).toBe(true)
+    expect(existsSync(join(root, 'src/host/guard/index.ts'))).toBe(false)
     expect(existsSync(join(root, 'src/host/config/index.ts'))).toBe(true)
     expect(existsSync(join(root, 'src/host/store/index.ts'))).toBe(true)
   })
@@ -81,7 +84,7 @@ describe('core manifest', () => {
       expect(subpath, name).toMatch(/^lib\/.+\.js$/)
       absorbed += 1
     }
-    expect(absorbed).toBe(2)
+    expect(absorbed).toBe(1)
   })
 
   it('composes one client entry that guards every module apply', () => {

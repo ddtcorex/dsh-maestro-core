@@ -13,14 +13,14 @@
  */
 
 import { createRequire } from 'node:module'
-import { EXEC_WRAPPERS, parseCommand, unwrapSegments, type Segment } from './guard/parse.js'
+import { EXEC_WRAPPERS, parseCommand, unwrapSegments, type Segment } from './shell-parse.js'
 
 const require = createRequire(import.meta.url)
 
 // Patterns that restart/stop/start or kill dsh web (systemctl --user units,
 // pkill/killall over the dsh tree, killing holders of :3080, and the
-// dsh-safe-web-update helper itself). Matched — like dsh-maestro-guard —
-// against the executed command surface with quoted/heredoc spans stripped, so
+// dsh-safe-web-update helper itself). Matched against the executed command
+// surface with quoted/heredoc spans stripped, so
 // text that merely MENTIONS these words (echo/printf/script bodies) is data,
 // not argv.
 const SELF_KILL_RE = /(pkill\s+.*dsh|killall\s+.*dsh|ss\s+.*3080.*kill)/i
