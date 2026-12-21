@@ -13,10 +13,11 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const rows = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
 
 describe('core manifest', () => {
-  it('declares the bin, the lib subpath, the store subpath and one client', () => {
+  it('declares the new name, the bin, the lib subpath and one client, with no store subpath', () => {
+    expect(pkg.name).toBe('@ddtcorex/dsh-maestro-supervisor')
     expect(pkg.bin['dsh-web-supervisor']).toBe('./lib/bin.js')
     expect(pkg.exports['./lib/*']).toBe('./lib/*')
-    expect(pkg.exports['./store']).toBeTruthy()
+    expect(pkg.exports['./store']).toBeUndefined()
     expect(pkg.exports['./client']).toBeTruthy()
     expect(pkg.dsh.client.platform).toBe('web')
     expect(pkg.dsh.client.inject).toEqual(
@@ -31,14 +32,13 @@ describe('core manifest', () => {
     expect(pkg.exports['.'].types).toBe('./lib/index.d.ts')
     // The legacy top-level field must agree with the exports map.
     expect(pkg.types).toBe(pkg.exports['.'].types)
-    expect(pkg.exports['./store'].types).toBe('./lib/store/index.d.ts')
     expect(pkg.exports['./client'].types).toBe(
       `./${tsClient.compilerOptions.declarationDir}/index.d.ts`.replace(/^\.\//, './'),
     )
   })
 
   it.skipIf(!existsSync(join(root, 'lib/index.js')))('points every declared types path at a file the build emits', () => {
-    const paths = [pkg.types, pkg.exports['.'].types, pkg.exports['./store'].types, pkg.exports['./client'].types]
+    const paths = [pkg.types, pkg.exports['.'].types, pkg.exports['./client'].types]
     for (const rel of paths) expect(existsSync(join(root, rel)), rel).toBe(true)
   })
 
@@ -49,7 +49,7 @@ describe('core manifest', () => {
   })
 
   it('has the two rows with their ids and channels', () => {
-    for (const id of ['maestro-supervisor', 'maestro-config']) {
+    for (const id of ['maestro-supervisor', 'maestro-supervisor-config']) {
       expect(rows).toContain(`id: ${id}`)
     }
     // The sync row retired on 2026-11-17 and the guard row moved to the
@@ -61,6 +61,7 @@ describe('core manifest', () => {
     expect(rows).not.toContain('/dsh-maestro-guard')
     expect(rows).not.toMatch(/lib\/guard\/index\.js/)
     expect(rows).toMatch(/lib\/config\/index\.js/)
+    expect(rows).not.toContain('id: maestro-config')
   })
 
   it('lists every absorbed module entry as a build artifact name', () => {
@@ -79,12 +80,13 @@ describe('core manifest', () => {
     let absorbed = 0
     for (const match of rows.matchAll(/^\s+name: '(.+)'$/gm)) {
       const name = match[1]
-      if (!name.startsWith('@ddtcorex/dsh-maestro-core/')) continue
-      const subpath = name.slice('@ddtcorex/dsh-maestro-core/'.length)
+      if (!name.startsWith('@ddtcorex/dsh-maestro-supervisor/')) continue
+      const subpath = name.slice('@ddtcorex/dsh-maestro-supervisor/'.length)
       expect(subpath, name).toMatch(/^lib\/.+\.js$/)
       absorbed += 1
     }
     expect(absorbed).toBe(1)
+    expect(rows).toContain("'@ddtcorex/dsh-maestro-supervisor'")
   })
 
   it('composes one client entry that guards every module apply', () => {

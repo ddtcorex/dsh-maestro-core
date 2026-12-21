@@ -1,10 +1,10 @@
-# Contributing to dsh-maestro-core
+# Contributing to dsh-maestro-supervisor
 
-Thank you for contributing to **dsh-maestro-core** (`@ddtcorex/dsh-maestro-core`) — Supervisor for DSH Web resilience: standalone daemon (polls `:3080` every 3s, restart on crash, reports) plus in-tree host plugin (auto-resume interrupted sessions) and client plugin (hybrid auto-reload), packaged as a Cordis plugin + `dsh-web-supervisor` binary.
+Thank you for contributing to **dsh-maestro-supervisor** (`@ddtcorex/dsh-maestro-supervisor`) — Supervisor for DSH Web resilience: standalone daemon (polls `:3080` every 3s, restart on crash, reports) plus in-tree host plugin (auto-resume interrupted sessions) and client plugin (hybrid auto-reload), packaged as a Cordis plugin + `dsh-web-supervisor` binary.
 
 ## Getting Started
 
-1. **Fork and clone** `github.com/ddtcorex/dsh-maestro-core`.
+1. **Fork and clone** `github.com/ddtcorex/dsh-maestro-supervisor`.
 2. Install dependencies (requires Node.js 22+, pnpm 11+):
 
    ```bash
@@ -74,8 +74,8 @@ After touching the client bundle, verify on live DSH Web (`:3080`), not just cur
 
 ```bash
 grep -o 'window.location.reload' lib/client.js | wc -l  # 2 in the built bundle
-# Served bytes: the host serves the bundle from the combined plugins/??@ddtcorex/dsh-maestro-core/client.js&rev=... URL
-# listed in the root HTML boot payload. /plugins/@ddtcorex/dsh-maestro-core/client.js answers 404, so never curl that path.
+# Served bytes: the host serves the bundle from the combined plugins/??@ddtcorex/dsh-maestro-supervisor/client.js&rev=... URL
+# listed in the root HTML boot payload. /plugins/@ddtcorex/dsh-maestro-supervisor/client.js answers 404, so never curl that path.
 # Full recipe (launch token + cookie): AGENTS.md, Setup → "Verify the link".
 ```
 
@@ -111,7 +111,7 @@ This project follows the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUC
 
 - General questions: open a GitHub Discussion or issue.
 - Contact maintainer: [kaido4492@gmail.com](mailto:kaido4492@gmail.com)
-- Security vulnerabilities: use GitHub's private advisory reporting at `https://github.com/ddtcorex/dsh-maestro-core/security/advisories` — do not file a public issue.
+- Security vulnerabilities: use GitHub's private advisory reporting at `https://github.com/ddtcorex/dsh-maestro-supervisor/security/advisories` — do not file a public issue.
 
 ## License
 

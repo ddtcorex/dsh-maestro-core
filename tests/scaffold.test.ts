@@ -51,4 +51,10 @@ describe('systemd templates run the packaged dsh runtime', () => {
   it('hands DSH_BIN to the supervisor daemon for its launch fallbacks', () => {
     expect(supervisor).toContain(bin)
   })
+
+  it('runs the supervisor daemon from the renamed checkout directory', () => {
+    const exec = supervisor.match(/^ExecStart=.*$/m)?.[0] ?? ''
+    expect(exec).toContain('packages/dsh-maestro-supervisor/lib/bin.js')
+    expect(supervisor).not.toContain('dsh-maestro-core')
+  })
 })

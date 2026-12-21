@@ -12,7 +12,7 @@ export function resolveHarnessRoot(): string {
     let dir = here
     for (let i = 0; i < 8; i++) {
       try {
-        if (fs.existsSync(path.join(dir, 'packages', 'dsh-maestro-core', 'package.json'))) return dir
+        if (fs.existsSync(path.join(dir, 'packages', 'dsh-maestro-supervisor', 'package.json'))) return dir
       } catch {}
       const up = path.dirname(dir)
       if (up === dir) break
@@ -25,7 +25,7 @@ export function resolveHarnessRoot(): string {
 /**
  * Resolve this package's own directory (the one holding its package.json),
  * walking up from this file. Works from `src/host/` and from the built `lib/`,
- * and from an npm install under `node_modules/@ddtcorex/dsh-maestro-core`
+ * and from an npm install under `node_modules/@ddtcorex/dsh-maestro-supervisor`
  * — so no call site has to assume a workspace layout.
  */
 export function resolveSupervisorPackageDir(): string {
@@ -34,7 +34,7 @@ export function resolveSupervisorPackageDir(): string {
   for (let i = 0; i < 6; i++) {
     try {
       const pkg = path.join(dir, 'package.json')
-      if (fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, 'utf8')).name === '@ddtcorex/dsh-maestro-core') {
+      if (fs.existsSync(pkg) && JSON.parse(fs.readFileSync(pkg, 'utf8')).name === '@ddtcorex/dsh-maestro-supervisor') {
         return dir
       }
     } catch {}

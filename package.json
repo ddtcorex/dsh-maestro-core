@@ -1,12 +1,12 @@
 {
-  "name": "@ddtcorex/dsh-maestro-core",
+  "name": "@ddtcorex/dsh-maestro-supervisor",
   "version": "0.18.0",
-  "description": "Maestro supervisor and settings store for the DeepSeek Harness Web",
+  "description": "Maestro supervisor for the DeepSeek Harness Web",
   "icon": "assets/icon.svg",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ddtcorex/dsh-maestro-core.git"
+    "url": "git+https://github.com/ddtcorex/dsh-maestro-supervisor.git"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -23,10 +23,6 @@
     "./client": {
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
-    },
-    "./store": {
-      "types": "./lib/store/index.d.ts",
-      "default": "./lib/store/index.js"
     },
     "./lib/*": "./lib/*",
     "./cordis.patch.yml": "./cordis.patch.yml",

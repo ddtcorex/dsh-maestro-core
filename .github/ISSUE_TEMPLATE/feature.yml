@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a new feature or improvement to dsh-maestro-core.
+description: Suggest a new feature or improvement to dsh-maestro-supervisor.
 labels: [enhancement]
 body:
   - type: markdown

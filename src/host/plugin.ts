@@ -1,5 +1,5 @@
 /**
- * dsh-maestro-core: host plugin for DSH Web resilience.
+ * dsh-maestro-supervisor: host plugin for DSH Web resilience.
  * Runs inside the DSH host process: session-log health, restart tools and
  * the settings card store. The standalone daemon
  * (systemd) handles crash detection and web restart; interrupted sessions

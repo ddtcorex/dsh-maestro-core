@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { get, set, unset, defineDomain, resetForTests } from '../../src/host/store/index.js'
 
 let home: string
-const storePath = () => join(home, 'dsh-maestro-config', 'settings.json')
+const storePath = () => join(home, 'dsh-maestro-supervisor', 'settings.json')
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'cfgunset-'))
@@ -23,7 +23,7 @@ beforeEach(async () => {
 afterEach(async () => { await rm(home, { recursive: true, force: true }) })
 
 async function seedStore(domains: Record<string, unknown>): Promise<void> {
-  await mkdir(join(home, 'dsh-maestro-config'), { recursive: true })
+  await mkdir(join(home, 'dsh-maestro-supervisor'), { recursive: true })
   await writeFile(storePath(), JSON.stringify({ version: 1, domains }), 'utf8')
 }
 

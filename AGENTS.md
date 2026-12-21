@@ -1,10 +1,10 @@
-# AGENTS.md — dsh-maestro-core (published as `@ddtcorex/dsh-maestro-core`)
+# AGENTS.md — dsh-maestro-supervisor (published as `@ddtcorex/dsh-maestro-supervisor`)
 
 > `CLAUDE.md` at the repo root is a symlink to `AGENTS.md`. Claude Code follows the same rule set as Codex CLI. Only edit `AGENTS.md` — never edit `CLAUDE.md` directly or replace the symlink with a copy.
 
 ## Purpose
 
-This repository is **dsh-maestro-core**: the DSH Web resilience supervisor plus the settings store and the Maestro settings card, all shipped as one package with one client bundle. The tool guard now lives in `@ddtcorex/maestro-skills` (`plugins/maestro-guard`). The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-core` name; the previous `dsh-maestro-supervisor` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`). See `## Modules`.
+This repository is **dsh-maestro-supervisor**: the DSH Web resilience supervisor plus the settings store and the Supervisor settings section, all shipped as one package with one client bundle. The tool guard now lives in `@ddtcorex/maestro-skills` (`plugins/maestro-guard`). The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-supervisor` name; the previous `dsh-maestro-core` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`, `docs/specs/`). See `## Modules`.
 
 Supervisor for DSH Web resilience — three cooperating layers:
 
@@ -12,7 +12,7 @@ Supervisor for DSH Web resilience — three cooperating layers:
 2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to register the session-health, restart and dry-boot tools, own the settings store. The self-kill shell guard moved to the `maestro-guard` DSH row (`@ddtcorex/maestro-skills`). It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
 3. **In-tree client plugin** (`src/client/auto-reload.ts`): runs **in the browser**. Hybrid auto-reload polls `HEAD /manifest.webmanifest` when the server is down (offline/WebSocket close) and reloads as soon as `200`. Host health polling is the secondary half. Survives `dsh web` restarts without manual `F5`.
 
-Names by boundary: npm package `@ddtcorex/dsh-maestro-core`; binary `dsh-web-supervisor`; Cordis row `maestro-supervisor`; RPC channel `/dsh-maestro-config` (loopback connection RPC). The daemon itself is **not** a Cordis plugin, it is a standalone daemon (see `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md`). The host+client plugins are the one deliberate in-tree exception, see `## Conventions`.
+Names by boundary: npm package `@ddtcorex/dsh-maestro-supervisor`; binary `dsh-web-supervisor`; Cordis row `maestro-supervisor`; RPC channel `/dsh-maestro-supervisor` (loopback connection RPC). The daemon itself is **not** a Cordis plugin, it is a standalone daemon (see `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md`). The host+client plugins are the one deliberate in-tree exception, see `## Conventions`.
 
 Part of the Maestro Harness suite. The supervisor never calls a model. Interrupted sessions are resumed by the upstream bundle in the `web` profile.
 
@@ -32,12 +32,12 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 │  plugin.ts (inside tree)                 │◄───►│  dsh.client inject runtime      │
 │   session-health, restart, dry-boot tools│     │   window.__ModuleLoader__.load  │
 │   settings store                         │     └─────────────────────────────────┘
-│  /dsh-maestro-config (connection RPC)    │
+│  /dsh-maestro-supervisor (connection RPC)    │
 └──────────────────────────────────────────┘     Session resume is owned by the
                                                  upstream web-profile bundle
 ```
 
-* **Daemon ↔ Web:** the daemon owns degraded-log detection, the `dsh_web_restart` request hand-off, reports and notifications, and never blocks on notifier; systemd owns crash restarts. Reachability of `/dsh-maestro-config` is loopback because callers dial `127.0.0.1`, not because registration requests it: `connection.rpc.handle(channel, handler)` takes exactly two parameters and has no `authority` option (a third argument is silently ignored; loopback is reported by `connection.isLoopback`).
+* **Daemon ↔ Web:** the daemon owns degraded-log detection, the `dsh_web_restart` request hand-off, reports and notifications, and never blocks on notifier; systemd owns crash restarts. Reachability of `/dsh-maestro-supervisor` is loopback because callers dial `127.0.0.1`, not because registration requests it: `connection.rpc.handle(channel, handler)` takes exactly two parameters and has no `authority` option (a third argument is silently ignored; loopback is reported by `connection.isLoopback`).
 * **Host ↔ Client:** Client polling is primary (works when host is down). Host `pollHealth` plus `notify` is the secondary half; there is no host push channel for resume.
 * **Sessions:** Stored at `~/.dsh/sessions/<projectKey>/<sessionId>/` as ONE log file named by Session format generation — `session.jsonl[.zstd]` for generation 0, `session.v<N>.jsonl[.zstd]` for every later generation (currently `session.v4.jsonl.zstd`; the harness names it via `generationLogFilename(version, compression)`, and generations are unbounded). Older generations stay beside it as migration artifacts. Always resolve the log through `resolveSessionLogPath()` (`src/host/session-log-file.ts`) — never by literal filename. `projectKey` is `sha1(cwd)` humanized (`--home-kai-Work-htdocs-maestro-harness--`). Subagents have `origin: subagent`, `parentSession`, same storage.
 
@@ -63,11 +63,10 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 - `src/client/index.tsx` — the ONE composed client entry: `inject: ['slots','connection']` plus an `apply()` that calls `auto-reload` and `config` in a loop, each in its own `try`/`catch` so one failing surface cannot cost the other its registration.
 - `lib/` — gitignored build output. Generated; do not hand-edit, never commit. `lib/client.js` is the browser bundle, `lib/types/client/` for its d.ts (the only `declarationDir` in the build; host declarations land beside their js).
 - `scripts/build-client.mjs` — esbuild bundle of `src/client/index.tsx` into the `window.__ModuleLoader__.load` wrapper (react and the DSH platform modules stay external).
-- `scripts/vendor-store.mjs` — writes a consumer's embedded store copy (`<dir>/src/host/vendor/store.ts`) as one file with a `sha256` header; also exports `verifyVendored(file, sourceDir?)` for a consumer's drift test.
 - `tsconfig.json` — host: `rootDir src/host → lib`, `module nodenext`. **This contract is load-bearing**: a `rootDir`/`include` that does not emit a flat `lib/index.js` bricks the plugin-tree boot before any code runs.
 - `tsconfig.client.json` — client: `rootDir src/client → .client-build` (typecheck + d.ts), `jsx react-jsx`, `declarationDir lib/types/client`
 - `vitest.config.ts` — `environment: node`; the three client specs opt into jsdom with a `// @vitest-environment jsdom` pragma
-- `cordis.patch.yml` — two `- insert:` rows: `maestro-supervisor`, `maestro-config` (see `## Modules`)
+- `cordis.patch.yml` — two `- insert:` rows: `maestro-supervisor`, `maestro-supervisor-config` (see `## Modules`)
 - `systemd/dsh-web-supervisor.service.template` — systemd user unit (`Restart=always`, `Environment=TELEGRAM_*` commented)
 - `scripts/install-systemd.sh` — installs unit to `~/.config/systemd/user/`
 - `tests/*.test.ts` — vitest suites (one integration suite stays skipped unless `DSH_INTEGRATION=1`)
@@ -79,36 +78,28 @@ One package, two host rows and one client bundle. The absorbed repositories keep
 | Row id | Source | Channel | Notes |
 |---|---|---|---|
 | `maestro-supervisor` | `src/host/*.ts` | — | `name` is the package root; no Cordis `config:` block; tool registration only |
-| `maestro-config` | `src/host/config/` | `/dsh-maestro-config` | `inject: ['connection','webServer']`, `config: {}` |
+| `maestro-supervisor-config` | `src/host/config/` | `/dsh-maestro-supervisor` | `inject: ['connection','webServer']`, `config: {}` |
 
 **`webServer` lives on the `connection` entry.** On DSH 0.2.x `rpc.handle` resolves `webServer` on the `connection` row's own fiber, so the row-level `inject: [..., 'webServer']` below is not sufficient on its own: `cordis.patch.yml` also carries a top-level `- id: connection` entry with `inject: [webStartup, webServer]` (`inject` replaces the base list, so `webStartup` is repeated). Pinned by `tests/connection-inject.spec.ts`.
 
-**Row names are subpaths.** `maestro-config` uses `name: '@ddtcorex/dsh-maestro-core/lib/config/index.js'`, which is why `exports["./lib/*"]` exists in the manifest: with an `exports` map present, a subpath that is not listed does not resolve, and a row whose module cannot be imported is skipped at load time. Two failure arms are silent on a normal boot, so check them deliberately with `dsh --profile web --dump-config` and grep for `name mismatch` and `entry … not found`. A row `name` that names a package which no longer exists fails as `entry … not found` and is skipped at load time, so a rename has to rewrite the row name and the manifest together.
+**Row names are subpaths.** `maestro-supervisor-config` uses `name: '@ddtcorex/dsh-maestro-supervisor/lib/config/index.js'`, which is why `exports["./lib/*"]` exists in the manifest: with an `exports` map present, a subpath that is not listed does not resolve, and a row whose module cannot be imported is skipped at load time. Two failure arms are silent on a normal boot, so check them deliberately with `dsh --profile web --dump-config` and grep for `name mismatch` and `entry … not found`. A row `name` that names a package which no longer exists fails as `entry … not found` and is skipped at load time, so a rename has to rewrite the row name and the manifest together.
 
 ### Module: store (`src/host/store/`)
 
-The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
+The supervisor's own namespaced settings document at `<DSH_HOME>/dsh-maestro-supervisor/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
 
 - **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module. A write to an unregistered domain is accepted as-is, by design.
-- `store/legacy.ts` is the flat-key adapter (`DOMAIN_KEY_MAP`, `RUNTIME_KEYS`, `splitLegacyPatch`, `writeLegacyPatch`, `readFlat`). It is a **consumer** view read by the vendored consumers (`dsh-maestro-remote`), not by core; it imports `get`/`set`/`load` from `./index.js` and is vendored together with it.
+- **First-load migration:** when the supervisor's settings file is absent, the store reads the retired shared file `<DSH_HOME>/dsh-maestro-supervisor/settings.json` read-only and copies only the `supervisor` domain (a non-null plain object). The old file is never written or deleted; a missing or unparseable old file starts empty and never throws; an existing new file always wins. A read never creates a file; the next `set()` writes the new file with the migrated domain merged under the patch. Pinned by `tests/store/migration.spec.ts`.
 - **There is no cross-copy change notification.** A write is visible to another copy (or process) on its next load; `resetForTests()` drops the memoized document.
 - The store's thrown messages still carry the `config-lib:` prefix. That is the name of a retired package, kept on purpose: consumers match on the text, and renaming a prefix that shipped is a breaking change, not a cleanup.
 
 ### Module: config (`src/host/config/`)
 
-`maestroConfig` over the store, and the `Maestro` settings card client section (`id: maestro`, `order: 26`, Supervisor tab). It calls only `/dsh-maestro-config`. The `/dsh-maestro-config` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
-
-### Vendoring the store into another package
-
-```bash
-node scripts/vendor-store.mjs <consumer-package-dir>   # writes src/host/vendor/store.ts
-```
-
-The consumer's import becomes `./vendor/store.js` and its dependency on a published settings library goes away. A drift test calls `verifyVendored(file, <core>/src/host/store)`: the header hash catches a hand edit, the source comparison catches a copy generated from an older core store.
+`maestroConfig` over the store, and the `Supervisor` settings section (`id: maestro-supervisor`, `order: 26`, label `Supervisor`, no tab bar). It calls only `/dsh-maestro-supervisor`. The `/dsh-maestro-supervisor` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
 
 ## Configuration
 
-The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from the `supervisor` domain of the shared store (`<DSH_HOME>/dsh-maestro-config/settings.json`). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Session resume keys are not read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries old keys loads without a boot error.
+The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from its own `supervisor` domain (`<DSH_HOME>/dsh-maestro-supervisor/settings.json`), migrated on first load from the retired shared file (read-only, never written or deleted). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Session resume keys are not read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries old keys loads without a boot error.
 
 `notifier` uses `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the environment or the systemd unit. The import is loose and never blocks a restart.
 
@@ -117,12 +108,12 @@ The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` 
 ### 1. Build
 
 ```sh
-pnpm --dir packages/dsh-maestro-core install
-pnpm --dir packages/dsh-maestro-core build   # tsc host + tsc client + node scripts/build-client.mjs → lib/ + lib/client.js
-pnpm --dir packages/dsh-maestro-core verify  # tsc --noEmit host + client
-pnpm --dir packages/dsh-maestro-core test    # vitest run
-test -f packages/dsh-maestro-core/lib/index.js
-test -f packages/dsh-maestro-core/lib/client.js
+pnpm --dir packages/dsh-maestro-supervisor install
+pnpm --dir packages/dsh-maestro-supervisor build   # tsc host + tsc client + node scripts/build-client.mjs → lib/ + lib/client.js
+pnpm --dir packages/dsh-maestro-supervisor verify  # tsc --noEmit host + client
+pnpm --dir packages/dsh-maestro-supervisor test    # vitest run
+test -f packages/dsh-maestro-supervisor/lib/index.js
+test -f packages/dsh-maestro-supervisor/lib/client.js
 ```
 
 `pnpm build` is required after any `src/` change; `lib/` is gitignored, so rebuild locally after pull and before restart.
@@ -132,9 +123,9 @@ test -f packages/dsh-maestro-core/lib/client.js
 ```sh
 # from any shell (profile is at ~/.dsh/profiles/web)
 # the package declares dsh.client automatically — no extra flag needed
-dsh plugin --profile web add @ddtcorex/dsh-maestro-core
+dsh plugin --profile web add @ddtcorex/dsh-maestro-supervisor
 # or manually: edit ~/.dsh/profiles/web/package.json
-# "@ddtcorex/dsh-maestro-core": "link:<workspace-root>/packages/dsh-maestro-core"
+# "@ddtcorex/dsh-maestro-supervisor": "link:<workspace-root>/packages/dsh-maestro-supervisor"
 # then:
 pnpm --dir ~/.dsh/profiles/web install
 ```
@@ -142,14 +133,14 @@ pnpm --dir ~/.dsh/profiles/web install
 Verify the link:
 
 ```sh
-ls -l ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-core  # → .../packages/dsh-maestro-core
-cat ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-core/package.json | grep -A2 '"version"'
+ls -l ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-supervisor  # → .../packages/dsh-maestro-supervisor
+cat ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-supervisor/package.json | grep -A2 '"version"'
 
 # Client bundle: the built artifact, then the bytes the host actually serves.
-grep -o 'window.location.reload' ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-core/lib/client.js | wc -l  # 2
+grep -o 'window.location.reload' ~/.dsh/profiles/web/node_modules/@ddtcorex/dsh-maestro-supervisor/lib/client.js | wc -l  # 2
 TOK=$(grep -o 'token=[A-Za-z0-9_-]*' ~/.dsh/dsh-web.log | tail -1 | cut -d= -f2)
 JAR=$(mktemp); curl -s -c "$JAR" -o /dev/null "http://127.0.0.1:3082/?token=$TOK"
-URL=$(curl -s -b "$JAR" "http://127.0.0.1:3082/" | grep -oE '"@ddtcorex/dsh-maestro-core","url":"[^"]+"' | head -1 | sed -E 's/.*"url":"([^"]+)".*/\1/')
+URL=$(curl -s -b "$JAR" "http://127.0.0.1:3082/" | grep -oE '"@ddtcorex/dsh-maestro-supervisor","url":"[^"]+"' | head -1 | sed -E 's/.*"url":"([^"]+)".*/\1/')
 curl -s -b "$JAR" "http://127.0.0.1:3082/$URL" | grep -o 'window.location.reload' | wc -l  # 2
 rm -f "$JAR"
 ```
@@ -170,7 +161,7 @@ This exact failure class caused `dsh web` outages on 2026-08-27 (missing `lib/in
 ### 3. Systemd daemon (optional, for crash detection outside the tree)
 
 ```sh
-bash packages/dsh-maestro-core/scripts/install-systemd.sh
+bash packages/dsh-maestro-supervisor/scripts/install-systemd.sh
 systemctl --user daemon-reload
 systemctl --user enable --now dsh-web-supervisor
 systemctl --user status dsh-web-supervisor
@@ -182,9 +173,9 @@ The template leaves `Environment=TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` commente
 To run without systemd (foreground, for debugging):
 
 ```sh
-node packages/dsh-maestro-core/lib/index.js daemon   # poll every 5000 ms by default
-node packages/dsh-maestro-core/lib/index.js status
-node packages/dsh-maestro-core/lib/index.js boot-guard acquire|release --pid <pid>   # used by the safe-restart script
+node packages/dsh-maestro-supervisor/lib/index.js daemon   # poll every 5000 ms by default
+node packages/dsh-maestro-supervisor/lib/index.js status
+node packages/dsh-maestro-supervisor/lib/index.js boot-guard acquire|release --pid <pid>   # used by the safe-restart script
 ```
 
 ### 4. Verify after install
@@ -204,7 +195,7 @@ layer through the pre-flight line above, or by calling a maestro tool in a sessi
 
 ## Development
 
-Run from the repository root (or `packages/dsh-maestro-core`):
+Run from the repository root (or `packages/dsh-maestro-supervisor`):
 
 ```sh
 pnpm verify   # tsc --noEmit host + client
@@ -227,7 +218,7 @@ DSH_INTEGRATION=1 pnpm test -- tests/integration.test.ts  # needs real DSH web
 
 ## Git workflow
 
-- Default branch `master`. No direct commits to `master` — use `feat/<topic>` / `fix/<topic>` and a PR against `ddtcorex/dsh-maestro-core`.
+- Default branch `master`. No direct commits to `master` — use `feat/<topic>` / `fix/<topic>` and a PR against `ddtcorex/dsh-maestro-supervisor`.
 - Conventional commits, imperative mood (`feat:`, `fix:`, `docs:`, `chore:`). Scope without `dsh-maestro-` prefix (e.g. `fix(supervisor):`).
 - One TDD task = one commit; never commit while `pnpm verify` is red.
 - When the base moves, rebase the feature branch onto `origin/master`.
@@ -248,10 +239,10 @@ DSH_INTEGRATION=1 pnpm test -- tests/integration.test.ts  # needs real DSH web
 
 ## Dependency patterns
 
-### Supervisor → Notifier (1-way, loose by default, hard optional)
+### Supervisor → Notifier (no dependency)
 
-- **Loose (recommended):** No `package.json` dependency. `notifier.ts` tries `import('@ddtcorex/dsh-maestro-notifier')` dynamically, then `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` env, then falls back to `console.log`. `systemd` template leaves `Environment=TELEGRAM_*` commented — uncomment if you want Telegram, otherwise daemon logs only and never blocks restart. This keeps supervisor runnable when notifier is not installed.
-- **Hard (workspace):** Add to `package.json` `"dependencies": {"@ddtcorex/dsh-maestro-notifier": "workspace:^0.1.0"}` and to `pnpm-workspace.yaml` `packages: [".", "../dsh-maestro-notifier"]` + `allowBuilds.esbuild: true`. Then `pnpm install` resolves the link and `defaultSend` hits the hard import on every call. Use only if you want a guaranteed Telegram path and accept the coupled publish order (notifier must be published before supervisor).
+- The supervisor does not depend on, import or dynamically load `@ddtcorex/dsh-maestro-notifier` (pinned by `tests/independence.spec.ts`). Telegram alerts from the standalone daemon use `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` from the environment or the systemd unit, then fall back to a console log; a missing token never blocks a restart.
+- To send through the notifier plugin, configure it in its own settings file and run it as its own row; no shared file or import connects the two plugins.
 
 ### Two Cordis plugins that need each other (A ↔ B)
 
@@ -267,16 +258,18 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 ## Validation
 
+- `tests/independence.spec.ts` pins that the package depends on and imports no other `@ddtcorex/dsh-maestro-*` package, that its store resolves under `dsh-maestro-supervisor`, and that it owns section id `maestro-supervisor` and channel `/dsh-maestro-supervisor`.
+
 - `pnpm verify` + `pnpm test` green before any success claim (a suite needing `DSH_INTEGRATION=1` stays skipped by default). `test -f lib/index.js && test -f lib/client.js` after build.
 - For daemon changes, manual ephemeral check: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert report + restart within 10s.
-- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm `maestro_session_health` registers in a session; `/dsh-maestro-config` is connection RPC over the DSH WebSocket, so an HTTP `POST` to it proves nothing. The safe-restart script's generation-aware dangling-turn check (`countDanglingTurns`) and its `:3080/manifest.webmanifest` probe are covered by `tests/session-turns.test.ts` and the script checks. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /manifest.webmanifest` polling reloads the page without `F5`.
+- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm `maestro_session_health` registers in a session; `/dsh-maestro-supervisor` is connection RPC over the DSH WebSocket, so an HTTP `POST` to it proves nothing. The safe-restart script's generation-aware dangling-turn check (`countDanglingTurns`) and its `:3080/manifest.webmanifest` probe are covered by `tests/session-turns.test.ts` and the script checks. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /manifest.webmanifest` polling reloads the page without `F5`.
 - `"$DSH_BIN" web --port 0` dry-boot must pass before adding to a live profile (see Conventions).
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `dsh: plugin tree failed to load: Cannot find package '.../dsh-maestro-core/index.js'` | `pnpm build` not run or `lib/` stale, `link:` specifier left in lockfile | `pnpm --dir packages/dsh-maestro-core build && pnpm --dir ~/.dsh/profiles/web install` then `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` dry-boot |
+| `dsh: plugin tree failed to load: Cannot find package '.../dsh-maestro-supervisor/index.js'` | `pnpm build` not run or `lib/` stale, `link:` specifier left in lockfile | `pnpm --dir packages/dsh-maestro-supervisor build && pnpm --dir ~/.dsh/profiles/web install` then `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` dry-boot |
 | `ERR_MODULE_NOT_FOUND` / `assertChannel` / `client-modules: ... declares dsh.client but exports no "./client" bundle` | Missing `lib/client.js` or `exports["./client"]` | `pnpm build` (host + client + `node scripts/build-client.mjs`), check `package.json` `exports` and `dsh.client`, `test -f lib/client.js` |
 | `EADDRINUSE` on a dry-boot ephemeral port | Another process holds the ephemeral port (or a stale dry-boot orphan) | Run `dsh_web_gc` (preview, then `confirm:true`) to reap verified dry-boot orphans; for a live-tree collision pick another port. Never hardcode a PID, and never `pkill -f "dsh web"` (matches the invoking shell itself). |
 | `session artifact ... uses .jsonl but backend is zstd` | Manually created `session.jsonl` while backend is `zstd` | Use `zstd -c plain.jsonl > session.jsonl.zstd` or use `JsonlSessionPersistence` API (`create`/`append`) which writes header + `compressZstdFrame`. Never hand-write `session.jsonl` when `compression: zstd`. |

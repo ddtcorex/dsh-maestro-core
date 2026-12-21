@@ -37,7 +37,7 @@ async function boot(): Promise<{ handler: Handler; store: typeof import('../../s
 
 const FOREIGN = ['guard', 'guardBlacklist', 'gitlab', 'notifier', 'tunnel', 'review', 'sync', 'somethingElse']
 
-describe('/dsh-maestro-config domain allowlist', () => {
+describe('/dsh-maestro-supervisor domain allowlist', () => {
   it('refuses get/set/unset for every foreign domain and never reads or writes them', async () => {
     const { handler, store } = await boot()
     for (const d of FOREIGN) await store.set(d, { token: 'SECRET-' + d })

@@ -63,7 +63,7 @@ describe('maestroConfig service', () => {
    *
    * The service delegates the store location to
    * `@ddtcorex/dsh-maestro-config-lib`, whose path moved from the retired
-   * `~/.dsh/maestro/settings.json` to `~/.dsh/dsh-maestro-config/settings.json`
+   * `~/.dsh/maestro/settings.json` to `~/.dsh/dsh-maestro-supervisor/settings.json`
    * in config-lib 0.2.0. This package declared `^0.1.2`, so it kept resolving a
    * config-lib from the 0.1.x line and read the RETIRED file — every Guard /
    * Blacklist / Supervisor / Notifier field came back empty while every sibling
@@ -74,9 +74,9 @@ describe('maestroConfig service', () => {
    * self-consistent set/get round-trip (which cannot catch a wrong path).
    */
   it('reads the shared store, never the retired ~/.dsh/maestro/settings.json', async () => {
-    await mkdir(join(homeA, 'dsh-maestro-config'), { recursive: true })
+    await mkdir(join(homeA, 'dsh-maestro-supervisor'), { recursive: true })
     await writeFile(
-      join(homeA, 'dsh-maestro-config', 'settings.json'),
+      join(homeA, 'dsh-maestro-supervisor', 'settings.json'),
       JSON.stringify({ version: 1, domains: { supervisor: { intervalMs: 7000 }, gitlab: { baseUrl: 'https://real.example.com' } } }),
       { mode: 0o600 },
     )

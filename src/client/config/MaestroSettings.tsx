@@ -34,20 +34,6 @@ const t = {
 }
 
 // ---------------------------------------------------------------------------
-// Nested pill tabs (maestro-design: Minimalism & Swiss)
-// Shared geometry: 40px min-height (touch-friendly ≥24px WCAG),
-// 14px icon + 13px label gap 6, pill 999, border-l1, active, hover, focus ring.
-// Icons: lucide-style 14px SVG, stroke 1.8, currentColor.
-// ---------------------------------------------------------------------------
-type TabIcon = 'cpu'
-const TAB_ICON_PATHS: Record<TabIcon, string> = {
-  cpu: 'M5 12H2a2 2 0 0 1 2-2h2M12 5V2a2 2 0 0 1 2 2v2M19 12h2a2 2 0 0 1-2 2h-2M12 19v2a2 2 0 0 1-2-2v-2M8 8h8v8H8z',
-}
-function TabIcon({ name, size = 14 }: { name: TabIcon; size?: number }) {
-  return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', style: { flex: 'none' } }, h('path', { d: TAB_ICON_PATHS[name] }))
-}
-
-// ---------------------------------------------------------------------------
 // Lightweight DSH primitive mirrors (geometry + tokens identical to host)
 // Usage is identical to @deepseek-ai/dsh-client-ui-primitives at runtime.
 // ---------------------------------------------------------------------------
@@ -171,37 +157,19 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
   // Mobile: inject responsive overrides once (mirrors dsh-maestro-mobile settings-sheet pill pattern + market catsWrap)
   useEffect(() => {
     const css = `
-      /* Maestro nested tabs — pill bar */
-      [data-maestro-tabs] { display:flex; gap:6px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; touch-action:pan-x; padding:2px 2px 8px; margin:0 -2px 4px; border-bottom:1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.08)); }
-      [data-maestro-tabs]::-webkit-scrollbar { display:none; width:0; height:0; }
-      [data-maestro-tab] { flex:none; min-width:fit-content; min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--dsw-alias-border-l1, rgba(0,0,0,.12)); background:transparent; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; font-weight:500; font-family:inherit; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; -webkit-tap-highlight-color:transparent; transition: background 150ms ease, color 150ms ease, border-color 150ms ease; touch-action:manipulation; }
-      [data-maestro-tab][data-active="true"] { background:var(--dsw-specific-sidebar-nav-item-active, #EBEEF2); border-color:var(--dsw-specific-sidebar-nav-item-active, #EBEEF2); color:var(--dsw-alias-label-primary); font-weight:600; }
-      [data-maestro-tab]:hover { background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.06)); }
-      [data-maestro-tab][data-active="true"]:hover { background:var(--dsw-specific-sidebar-nav-item-active, #EBEEF2); }
-      [data-maestro-tab]:focus-visible { outline:2px solid var(--dsw-alias-state-business-primary, #4f6ef7); outline-offset:1px; }
-      [data-maestro-tab]:active { transform: scale(.97); }
       [data-maestro-panel] { width:100%; min-width:0; box-sizing:border-box; }
       /* keeps label and input from overlapping: flex column gap + full width */
       [data-maestro-panel] label { gap:6px !important; }
       [data-maestro-row]:last-child { border-bottom:none !important; }
       [data-maestro-panel] label > span { width:100% !important; box-sizing:border-box !important; }
-      @media (prefers-reduced-motion: reduce) {
-        [data-maestro-tab] { transition: none !important; }
-        [data-maestro-tab]:active { transform: none !important; }
-      }
       @media (max-width: 640px) {
         [data-maestro-settings-card] { max-width:100% !important; gap:6px !important; padding:0 2px !important; }
-        [data-maestro-tabs] { gap:6px !important; padding:2px 2px 8px !important; margin:0 -2px 8px !important; }
-        [data-maestro-tab] { min-height:40px !important; height:auto !important; padding:0 12px !important; font-size:13px !important; }
         [data-maestro-panel] label { gap:8px !important; }
         div[data-maestro-row] { flex-direction:column !important; align-items:stretch !important; padding:12px 0 !important; }
         [data-maestro-row-text] { padding-right:0 !important; }
         [data-maestro-control] { width:100% !important; justify-content:flex-start !important; }
         [data-maestro-control] > span { width:100% !important; }
         [data-maestro-control] select { width:100% !important; }
-      }
-      @media (max-width: 390px) {
-        [data-maestro-tab] { min-height:38px !important; height:auto !important; padding:0 10px !important; font-size:12px !important; }
       }
       /* iOS 16px field floor hold (dsh-maestro-mobile zoom guard).
          Every text field on the page is held at 16px under
@@ -222,7 +190,7 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
       }
     `
     const tag = document.createElement('style')
-    tag.dataset.plugin = '@ddtcorex/dsh-maestro-config'
+    tag.dataset.plugin = '@ddtcorex/dsh-maestro-supervisor'
     tag.dataset.pluginCss = 'maestro/mobile-tabs.css'
     tag.textContent = css
     document.head.appendChild(tag)
@@ -262,18 +230,12 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
     }
   }, [])
 
-  const TABS: Array<{ id: string; label: string; icon: TabIcon }> = [
-    { id: 'supervisor', label: 'Supervisor', icon: 'cpu' },
-  ]
-
-  const tabContents: Record<string, unknown> = {
-    supervisor: h(
-      'div',
-      { style: { display: 'flex', flexDirection: 'column' } },
-      h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'The check interval belongs to the standalone dsh-web-supervisor daemon (systemd). The daemon reads it at start, so a change applies after a daemon restart.')),
-      h(SettingRow as any, { title: 'Check interval', description: 'Milliseconds between supervisor checks. Read by the daemon at start; applies after a daemon restart. Default 5000.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.intervalMs ?? '', placeholder: '5000', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ intervalMs: v }) }, style: { width: 160 } as any }) }),
-    ),
-  }
+  const supervisorContent = h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column' } },
+    h('div', { style: { padding: '12px 0', borderBottom: `1px solid ${t.borderL2}` } }, h('p', { style: captionStyle }, 'The check interval belongs to the standalone dsh-web-supervisor daemon (systemd). The daemon reads it at start, so a change applies after a daemon restart.')),
+    h(SettingRow as any, { title: 'Check interval', description: 'Milliseconds between supervisor checks. Read by the daemon at start; applies after a daemon restart. Default 5000.', control: h(FieldInput as any, { type: 'number', value: supervisorCfg.intervalMs ?? '', placeholder: '5000', onChange: (e: any) => { const v = e.target.value === '' ? undefined : Number(e.target.value); saveSupervisorCfg({ intervalMs: v }) }, style: { width: 160 } as any }) }),
+  )
 
   return h(
     'div',
@@ -284,15 +246,12 @@ export function MaestroSettingsTab({ configRpcCall }: { configRpcCall?: any }) {
       // Shared BrandBadge — components/BrandMark.tsx, the workspace reference implementation
       h(BrandBadge as any, { style: { alignSelf: 'flex-start', marginTop: 2 } }),
       h('div', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
-        h('div', { style: { fontSize: 15, fontWeight: 600, color: t.labelPrimary as string, lineHeight: '22px' } }, 'Maestro'),
-        h('div', { style: { fontSize: 12, color: t.labelSecondary as string, lineHeight: '16px', marginTop: 2 } }, 'Supervisor settings, via the shared Maestro store. Uses the same tokens and primitives as DSH settings.'),
+        h('div', { style: { fontSize: 15, fontWeight: 600, color: t.labelPrimary as string, lineHeight: '22px' } }, 'Supervisor'),
+        h('div', { style: { fontSize: 12, color: t.labelSecondary as string, lineHeight: '16px', marginTop: 2 } }, 'Supervisor settings. Uses the same tokens and primitives as DSH settings.'),
       )
     ),
     h('style', {}, '[data-maestro-logo]{background:#0A84FF !important; background-color:#0A84FF !important; color:#fff !important;}'),
-    h('div', { 'data-maestro-tabs': '', role: 'tablist', 'aria-label': 'Maestro settings sections' },
-      ...TABS.map(tab => h('button', { key: tab.id, 'data-maestro-tab': '', 'data-active': 'true', role: 'tab', 'aria-selected': true, onClick: (e: any) => { try { e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }) } catch {} } }, h(TabIcon as any, { name: tab.icon }), tab.label))
-    ),
-    h('div', { 'data-maestro-panel': 'supervisor', style: { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 } }, tabContents.supervisor as any),
+    h('div', { 'data-maestro-panel': 'supervisor', style: { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 } }, supervisorContent as any),
     error ? h('p', { style: { color: t.stateError as string, fontSize: 12, margin: '8px 0 0', padding: '8px 10px', borderRadius: 8, background: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)', border: `1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent)` } }, error) : null,
   )
 }

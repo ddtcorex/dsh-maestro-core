@@ -7,7 +7,7 @@ const clientDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/cl
 const read = (f: string) => readFileSync(resolve(clientDir, f), 'utf8')
 
 describe('Settings UI tabs', () => {
-  it('live settings card renders only the Supervisor tab', () => {
+  it('live settings card renders only the Supervisor surface', () => {
     const src = read('MaestroSettings.tsx')
     expect(src).toContain('Supervisor')
     expect(src).not.toContain('Guard')
@@ -29,7 +29,8 @@ describe('Settings UI tabs', () => {
 
   it('host exposes the supervisor domain via RPC get/set/unset (generic channel)', () => {
     const host = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../src/host/config/index.ts'), 'utf8')
-    expect(host).toContain('/dsh-maestro-config')
+    expect(host).toContain('/dsh-maestro-supervisor')
+    expect(host).not.toContain('/dsh-maestro-config')
     expect(host).toContain("'get'")
     expect(host).toContain("'set'")
     expect(host).toContain("'unset'")
@@ -38,6 +39,6 @@ describe('Settings UI tabs', () => {
   it('client index wires configRpcCall for the config channel', () => {
     const entry = read('index.tsx')
     expect(entry).toContain('configRpcCall')
-    expect(entry).toContain('/dsh-maestro-config')
+    expect(entry).toContain('/dsh-maestro-supervisor')
   })
 })

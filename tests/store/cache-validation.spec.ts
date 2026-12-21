@@ -9,8 +9,8 @@ import * as store from '../../src/host/store/index.js'
 
 let home: string
 let prev: string | undefined
-const file = () => join(home, 'dsh-maestro-config', 'settings.json')
-const dir = () => join(home, 'dsh-maestro-config')
+const file = () => join(home, 'dsh-maestro-supervisor', 'settings.json')
+const dir = () => join(home, 'dsh-maestro-supervisor')
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'storehard-'))

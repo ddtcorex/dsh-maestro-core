@@ -106,7 +106,7 @@ describe('auto-resume removed from the core plugin', () => {
   })
 
   it('loads a settings file carrying stale supervisor keys with no effective config for them', async () => {
-    const settingsDir = join(home, 'dsh-maestro-config')
+    const settingsDir = join(home, 'dsh-maestro-supervisor')
     mkdirSync(settingsDir, { recursive: true })
     writeFileSync(join(settingsDir, 'settings.json'), JSON.stringify({
       version: 1,

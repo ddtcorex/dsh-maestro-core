@@ -37,7 +37,7 @@ interface Found {
 }
 
 const CORE: Array<{ id: string; file: string }> = [
-  { id: 'maestro', file: resolve(repoRoot, 'src/client/config/index.tsx') },
+  { id: 'maestro-supervisor', file: resolve(repoRoot, 'src/client/config/index.tsx') },
 ]
 
 // `dir` overrides the checkout location relative to the siblings dir, for
@@ -51,7 +51,7 @@ const SIBLINGS: Array<{ pkg: string; ids: string[]; dir?: string }> = [
 const SUTUNAM_PKG = 'dsh-sutunam-kit'
 
 const EXPECTED: Record<string, number> = {
-  maestro: 26,
+  'maestro-supervisor': 26,
   'maestro-jobs': 27,
   'maestro-gateway': 29,
   'maestro-remote': 31,
@@ -93,9 +93,9 @@ const load = (): { maestro: Found[]; sutunamOrder: number | undefined } => {
 }
 
 describe('Maestro settings tab ordering', () => {
-  it('declares the core section maestro=26 from this repository', () => {
+  it('declares the supervisor section maestro-supervisor=26 from this repository', () => {
     const { maestro } = load()
-    expect(maestro.find((s) => s.id === 'maestro')).toMatchObject({ id: 'maestro', order: 26 })
+    expect(maestro.find((s) => s.id === 'maestro-supervisor')).toMatchObject({ id: 'maestro-supervisor', order: 26 })
     // `maestro-sync` retired with the sync engine on 2026-11-17.
     expect(maestro.find((s) => s.id === 'maestro-sync')).toBeUndefined()
   })

@@ -1,5 +1,5 @@
 /**
- * dsh-maestro-core — client auto-reload for DSH Web after restart.
+ * dsh-maestro-supervisor — client auto-reload for DSH Web after restart.
  * Hybrid: polls `HEAD /manifest.webmanifest` when the server is down
  * (offline/WebSocket close) and reloads as soon as it is back.
  *

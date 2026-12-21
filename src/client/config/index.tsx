@@ -9,6 +9,8 @@
  * reuse 25.
  */
 export const MAESTRO_SETTINGS_ORDER = 26
+export const SUPERVISOR_SECTION_ID = 'maestro-supervisor'
+export const SUPERVISOR_RPC_CHANNEL = '/dsh-maestro-supervisor'
 
 // DSH-native redesign — reuses DSH tokens & primitive geometry maximally (see MaestroSettings.tsx).
 import { MaestroSettingsTab } from './MaestroSettings.js'
@@ -40,17 +42,17 @@ export function apply(ctx: ClientCtx): void {
   const slots = ctx.get?.('slots') as SlotsApi | undefined
   if (slots === undefined) return
 
-  // Generic config RPC: guard, blacklist and supervisor documents
+  // Supervisor config RPC
   const configRpcCall: RpcCall = (endpoint, payload, signal) => {
     const connection = ctx.get?.('connection') as
       | { rpc: { call(ch: string, ep: string, p?: unknown, s?: AbortSignal): Promise<unknown> } }
       | undefined
     if (!connection?.rpc?.call) return Promise.reject(new Error('RPC not available'))
-    return connection.rpc.call('/dsh-maestro-config', endpoint, payload, signal)
+    return connection.rpc.call(SUPERVISOR_RPC_CHANNEL, endpoint, payload, signal)
   }
   slots.inject('settings.section', () =>
     slots.register(
-      { name: 'settings.section', id: 'maestro', order: MAESTRO_SETTINGS_ORDER, label: () => 'Maestro', inject: () => ({ configRpcCall }) },
+      { name: 'settings.section', id: 'maestro-supervisor', order: MAESTRO_SETTINGS_ORDER, label: () => 'Supervisor', inject: () => ({ configRpcCall }) },
       MaestroSettingsTab as unknown as (props: { configRpcCall: RpcCall }) => unknown,
     ),
   )

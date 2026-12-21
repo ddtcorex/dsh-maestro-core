@@ -4,21 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * `readSupervisorConfig()` reads the SHARED Maestro store
- * (`<dshHome>/dsh-maestro-config/settings.json`, owned by
- * `@ddtcorex/dsh-maestro-config-lib`). Seed
- * `<dshHome>/dsh-maestro-config/settings.json`, never the retired 0.1.x
- * `<dshHome>/maestro/settings.json`: seeding the old path passes while the
- * package resolves a stale config-lib and the real store stays invisible.
+ * `readSupervisorConfig()` reads the supervisor's own store
+ * (`<dshHome>/dsh-maestro-supervisor/settings.json`). Seed that file, never
+ * the retired 0.1.x `<dshHome>/maestro/settings.json`.
  */
 describe('supervisor config', () => {
   let tmpHome: string
   let origDshHome: string | undefined
 
   const seedShared = async (supervisor: Record<string, unknown>) => {
-    await mkdir(join(tmpHome, 'dsh-maestro-config'), { recursive: true })
+    await mkdir(join(tmpHome, 'dsh-maestro-supervisor'), { recursive: true })
     await writeFile(
-      join(tmpHome, 'dsh-maestro-config', 'settings.json'),
+      join(tmpHome, 'dsh-maestro-supervisor', 'settings.json'),
       JSON.stringify({ version: 1, domains: { supervisor } }),
     )
   }
