@@ -1,7 +1,7 @@
 /**
  * dsh-maestro-core: host plugin for DSH Web resilience.
- * Runs inside the DSH host process: session-log health, restart tools,
- * the settings card store and the tool guard. The standalone daemon
+ * Runs inside the DSH host process: session-log health, restart tools and
+ * the settings card store. The standalone daemon
  * (systemd) handles crash detection and web restart; interrupted sessions
  * are resumed by @deepseek-ai/dsh-session-auto-resume in the web profile.
  */
@@ -12,7 +12,6 @@ import * as os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { makeSkillProvider } from './skill-provider.js'
 import { registerRestartTool } from './restart-tool.js'
-import { makePreExecuteGuard } from './self-kill-guard.js'
 import { runSessionHealthCheck } from './session-health.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -193,17 +192,6 @@ export function apply(ctx: any, config: SupervisorPluginConfig = {}): void {
       }
     })
 
-    try {
-      // Deny bash/shell self-kill commands in-tree; the safe restart path is
-      // dsh_web_restart (supervisor daemon owns the actual restart).
-      const guard = makePreExecuteGuard()
-      ctx.effect(() => {
-        const un = ctx.on?.('tools/pre-execute', guard) ?? null
-        return () => { try { un?.() } catch {} }
-      }, 'supervisor:self-kill-guard')
-    } catch (e: any) {
-      try { ctx.logger?.warn?.(`[supervisor] self-kill guard effect failed: ${e?.message ?? String(e)}`) } catch {}
-    }
   } catch (e: any) {
     try {
       ctx.logger?.warn?.(`[supervisor] apply() failed: ${e?.message ?? String(e)}`)

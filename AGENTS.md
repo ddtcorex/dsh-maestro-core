@@ -4,12 +4,12 @@
 
 ## Purpose
 
-This repository is **dsh-maestro-core**: the DSH Web resilience supervisor plus the settings store, the Maestro settings card and the tool guard, all shipped as one package with one client bundle. The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-core` name; the previous `dsh-maestro-supervisor` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`). See `## Modules`.
+This repository is **dsh-maestro-core**: the DSH Web resilience supervisor plus the settings store and the Maestro settings card, all shipped as one package with one client bundle. The tool guard now lives in `@ddtcorex/maestro-skills` (`plugins/maestro-guard`). The npm package, the GitHub repository and the workspace directory all carry the `dsh-maestro-core` name; the previous `dsh-maestro-supervisor` spelling survives only in dated history (`CHANGELOG.md`, `docs/history/`). See `## Modules`.
 
 Supervisor for DSH Web resilience — three cooperating layers:
 
 1. **Standalone daemon** (`dsh-web-supervisor` binary, systemd `dsh-web-supervisor.service`): runs **outside** the `pnpm → sh → node` tree so it survives tree crashes. Polls `:3080` every 5000 ms by default, detects degraded logs, handles `dsh_web_restart` request hand-offs, writes `report-<ts>.md`, and optionally notifies via Telegram. Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
-2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to register the session-health, restart and dry-boot tools, own the settings store and deny self-kill shell commands. It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
+2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to register the session-health, restart and dry-boot tools, own the settings store. The self-kill shell guard moved to the `maestro-guard` DSH row (`@ddtcorex/maestro-skills`). It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
 3. **In-tree client plugin** (`src/client/auto-reload.ts`): runs **in the browser**. Hybrid auto-reload polls `HEAD /manifest.webmanifest` when the server is down (offline/WebSocket close) and reloads as soon as `200`. Host health polling is the secondary half. Survives `dsh web` restarts without manual `F5`.
 
 Names by boundary: npm package `@ddtcorex/dsh-maestro-core`; binary `dsh-web-supervisor`; Cordis row `maestro-supervisor`; RPC channel `/dsh-maestro-config` (loopback connection RPC). The daemon itself is **not** a Cordis plugin, it is a standalone daemon (see `<workspace-root>/docs/specs/2026-09-13-supervisor-restart-resilience-design.md`). The host+client plugins are the one deliberate in-tree exception, see `## Conventions`.
@@ -18,7 +18,7 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 
 ### Absorbed repositories
 
-`dsh-maestro-config-lib`, `dsh-maestro-config` and `dsh-maestro-guard` were absorbed here as source, **not as history**: `git log --follow <path>` on an absorbed module stops at the absorbing commit, and `git merge-base --is-ancestor <old-tip> HEAD` is false, because the modules arrived as a fresh start rather than a history merge. Measured 2026-10-05. The per-repository changelogs are the surviving record and are kept under `docs/history/<name>.md`; the git history behind them stays in the original repositories, which is why they are archived rather than deleted. Each module's tests run from `tests/<name>/`. A core-side fix for a module belongs to this repository; do not reopen the absorbed repositories.
+`dsh-maestro-config-lib` and `dsh-maestro-config` were absorbed here as source, **not as history**: `git log --follow <path>` on an absorbed module stops at the absorbing commit, and `git merge-base --is-ancestor <old-tip> HEAD` is false, because the modules arrived as a fresh start rather than a history merge. Measured 2026-10-05. The per-repository changelogs are the surviving record and are kept under `docs/history/<name>.md`; the git history behind them stays in the original repositories, which are archived rather than deleted. A core-side fix for a module belongs to this repository; do not reopen the absorbed repositories. `dsh-maestro-guard` was absorbed the same day and left on 2026-12-21 for `plugins/maestro-guard` in `@ddtcorex/maestro-skills`; its history record moved with it.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 │  ─────────────────────────────────────   │     │                                 │
 │  plugin.ts (inside tree)                 │◄───►│  dsh.client inject runtime      │
 │   session-health, restart, dry-boot tools│     │   window.__ModuleLoader__.load  │
-│   settings store and tool guard          │     └─────────────────────────────────┘
+│   settings store                         │     └─────────────────────────────────┘
 │  /dsh-maestro-config (connection RPC)    │
 └──────────────────────────────────────────┘     Session resume is owned by the
                                                  upstream web-profile bundle
@@ -58,7 +58,7 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 - `src/host/session-health.ts` — session-log health scan: re-encodes single-whole-file-frame logs to canonical multi-frame (data preserved), quarantines corrupt first frames; run as the `dsh-safe-restart` pre-flight and the `maestro_session_health` tool (fzstd + `node:zlib.zstdCompressSync`)
 - `src/host/session-log-file.ts`: the single owner of "which file is a session's log": `resolveSessionLogPath(dir)` (newest generation in that dir wins; `.zstd` over plaintext within a generation) and `sessionLogGeneration(name)`. Generations are PARSED, never listed. A literal list goes blind at every harness bump (v3 on 2026-09-11, v4 on 2026-09-23). `session-health.ts` and `session-turns.ts` resolve through it.
 - `src/host/session-turns.ts` — `countDanglingTurns`: generation-aware count of session logs modified in the last 5 minutes whose last `turn/start` has no later `turn/end`; used by `restart-dsh-web.sh`'s dangling-turn pre-flight.
-- `src/host/plugin.ts`: in-tree Cordis host plugin: empty top-level `inject`, an `apply()` that never throws, late services resolved in child fibers, the session-health, restart and dry-boot tools, the self-kill guard and the settings store. Session resume is not implemented here.
+- `src/host/plugin.ts`: in-tree Cordis host plugin: empty top-level `inject`, an `apply()` that never throws, late services resolved in child fibers, the session-health, restart and dry-boot tools and the settings store. Session resume is not implemented here.
 - `src/client/auto-reload.ts` — in-tree Cordis client plugin: `apply()` with `ctx.effect`, `fetch HEAD /manifest.webmanifest` polling on `offline`/`WebSocket close`/`visibilitychange`, `window.location.reload()` on `200`. Built via `tsc -p tsconfig.client.json && node scripts/build-client.mjs` → `lib/client.js` (`window.__ModuleLoader__.load` wrapper).
 - `src/client/index.tsx` — the ONE composed client entry: `inject: ['slots','connection']` plus an `apply()` that calls `auto-reload` and `config` in a loop, each in its own `try`/`catch` so one failing surface cannot cost the other its registration.
 - `lib/` — gitignored build output. Generated; do not hand-edit, never commit. `lib/client.js` is the browser bundle, `lib/types/client/` for its d.ts (the only `declarationDir` in the build; host declarations land beside their js).
@@ -67,41 +67,36 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 - `tsconfig.json` — host: `rootDir src/host → lib`, `module nodenext`. **This contract is load-bearing**: a `rootDir`/`include` that does not emit a flat `lib/index.js` bricks the plugin-tree boot before any code runs.
 - `tsconfig.client.json` — client: `rootDir src/client → .client-build` (typecheck + d.ts), `jsx react-jsx`, `declarationDir lib/types/client`
 - `vitest.config.ts` — `environment: node`; the three client specs opt into jsdom with a `// @vitest-environment jsdom` pragma
-- `cordis.patch.yml` — three `- insert:` rows: `maestro-supervisor`, `dsh-maestro-guard`, `maestro-config` (see `## Modules`)
+- `cordis.patch.yml` — two `- insert:` rows: `maestro-supervisor`, `maestro-config` (see `## Modules`)
 - `systemd/dsh-web-supervisor.service.template` — systemd user unit (`Restart=always`, `Environment=TELEGRAM_*` commented)
 - `scripts/install-systemd.sh` — installs unit to `~/.config/systemd/user/`
 - `tests/*.test.ts` — vitest suites (one integration suite stays skipped unless `DSH_INTEGRATION=1`)
 
 ## Modules
 
-One package, three host rows and one client bundle. The four absorbed repositories keep their history, their `docs/history/<name>.md` changelog and their own tests under `tests/<name>/`.
+One package, two host rows and one client bundle. The absorbed repositories keep their history and their `docs/history/<name>.md` changelog.
 
 | Row id | Source | Channel | Notes |
 |---|---|---|---|
 | `maestro-supervisor` | `src/host/*.ts` | — | `name` is the package root; no Cordis `config:` block; tool registration only |
-| `dsh-maestro-guard` | `src/host/guard/` | `/dsh-maestro-guard` | Channel declared by the row only; guard answers through the harness approval prompt, it registers no `rpc.handle` |
 | `maestro-config` | `src/host/config/` | `/dsh-maestro-config` | `inject: ['connection','webServer']`, `config: {}` |
 
 **`webServer` lives on the `connection` entry.** On DSH 0.2.x `rpc.handle` resolves `webServer` on the `connection` row's own fiber, so the row-level `inject: [..., 'webServer']` below is not sufficient on its own: `cordis.patch.yml` also carries a top-level `- id: connection` entry with `inject: [webStartup, webServer]` (`inject` replaces the base list, so `webStartup` is repeated). Pinned by `tests/connection-inject.spec.ts`.
 
-**Row names are subpaths.** `dsh-maestro-guard` and `maestro-config` use `name: '@ddtcorex/dsh-maestro-core/lib/<module>/index.js'`, which is why `exports["./lib/*"]` exists in the manifest: with an `exports` map present, a subpath that is not listed does not resolve, and a row whose module cannot be imported is skipped at load time. Two failure arms are silent on a normal boot, so check them deliberately with `dsh --profile web --dump-config` and grep for `name mismatch` and `entry … not found`. A row `name` that names a package which no longer exists fails as `entry … not found` and is skipped at load time, so a rename has to rewrite all three subpath names in the same commit.
+**Row names are subpaths.** `maestro-config` uses `name: '@ddtcorex/dsh-maestro-core/lib/config/index.js'`, which is why `exports["./lib/*"]` exists in the manifest: with an `exports` map present, a subpath that is not listed does not resolve, and a row whose module cannot be imported is skipped at load time. Two failure arms are silent on a normal boot, so check them deliberately with `dsh --profile web --dump-config` and grep for `name mismatch` and `entry … not found`. A row `name` that names a package which no longer exists fails as `entry … not found` and is skipped at load time, so a rename has to rewrite the row name and the manifest together.
 
 ### Module: store (`src/host/store/`)
 
 The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
 
-- **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module — the guard validators live in `src/host/guard/validators.ts` and are imported for their side effect by the guard row. A write to an unregistered domain is accepted as-is, by design.
+- **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module. A write to an unregistered domain is accepted as-is, by design.
 - `store/legacy.ts` is the flat-key adapter (`DOMAIN_KEY_MAP`, `RUNTIME_KEYS`, `splitLegacyPatch`, `writeLegacyPatch`, `readFlat`). It is a **consumer** view read by the vendored consumers (`dsh-maestro-remote`), not by core; it imports `get`/`set`/`load` from `./index.js` and is vendored together with it.
 - **There is no cross-copy change notification.** A write is visible to another copy (or process) on its next load; `resetForTests()` drops the memoized document.
 - The store's thrown messages still carry the `config-lib:` prefix. That is the name of a retired package, kept on purpose: consumers match on the text, and renaming a prefix that shipped is a breaking change, not a cleanup.
 
 ### Module: config (`src/host/config/`)
 
-`maestroConfig` over the store, and the `Maestro` settings card client section (`id: maestro`, `order: 26`, tabs Guard and Supervisor). It calls only `/dsh-maestro-config`. The `/dsh-maestro-config` channel serves ONLY the domains `guard`, `guardBlacklist` and `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
-
-### Module: guard (`src/host/guard/`)
-
-Rule classification, the approval gate and its journal. It answers through the DSH approval prompt, not through an RPC handler, so `channel: /dsh-maestro-guard` is declared by the row alone. `validators.ts` registers the `guard` and `guardBlacklist` domains with the store at module load — that import is the registration, so removing it silently disables validation for the whole package.
+`maestroConfig` over the store, and the `Maestro` settings card client section (`id: maestro`, `order: 26`, Supervisor tab). It calls only `/dsh-maestro-config`. The `/dsh-maestro-config` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
 
 ### Vendoring the store into another package
 

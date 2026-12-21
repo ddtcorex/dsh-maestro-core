@@ -1,25 +1,24 @@
 # dsh-maestro-core
 
-Supervisor for DSH Web resilience, together with the settings store, the Maestro settings card and the tool guard that used to be separate packages.
+Supervisor for DSH Web resilience, together with the settings store and the Maestro settings card.
 
 Runs **outside** the `pnpm → sh → node` tree (systemd daemon) to survive tree crashes, plus **inside** `dsh web` as a host+client Cordis plugin for session-log health, restart tools and browser auto-reload. Systemd owns crash restarts; session auto-resume comes from `@deepseek-ai/dsh-session-auto-resume`.
 
 - **Daemon:** Polls `:3080` every 5000 ms by default, detects degraded logs, hands off `dsh_web_restart` requests, writes `report-<ts>.md` (health + `git diff` + log tail), and notifies via Telegram (loose, never blocks). Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
-- **Host plugin:** Session-log health tool, restart and dry-boot tools, the settings store and the tool guard.
+- **Host plugin:** Session-log health tool, restart and dry-boot tools and the settings store.
 - **Client plugin:** Hybrid auto-reload — `fetch HEAD /manifest.webmanifest` polling 1s on `offline`/`WebSocket close`/`visibilitychange` → `200` → `location.reload()`. Served as a `window.__ModuleLoader__.load` bundle registered through `dsh.client` and fetched from the per-boot combined URL `plugins/??@ddtcorex/dsh-maestro-core/client.js&rev=<hash>` that the root HTML boot payload lists.
 
 ## Modules
 
-One package, three host rows and one client bundle.
+One package, two host rows and one client bundle.
 
 | Module | Source | Row id | Channel | What it does |
 |---|---|---|---|---|
 | Supervisor | `src/host/*.ts` | `maestro-supervisor` | — | Degraded-log detection, restart-request hand-off, reports, session-log health, auto-reload |
 | Store | `src/host/store/` | — | — | The namespaced `settings.json` every other module reads and writes |
 | Config | `src/host/config/` | `maestro-config` | `/dsh-maestro-config` | `maestroConfig` service over the store, backing the Maestro settings card |
-| Guard | `src/host/guard/` | `dsh-maestro-guard` | `/dsh-maestro-guard` | Rule classification, the approval gate and its journal |
 
-Row `name`s for the absorbed modules are subpaths of this package (`@ddtcorex/dsh-maestro-core/lib/<module>/index.js`), which is why `exports["./lib/*"]` exists: a row name the exports map cannot resolve is skipped silently at boot.
+The config row `name` is a subpath of this package (`@ddtcorex/dsh-maestro-core/lib/config/index.js`), which is why `exports["./lib/*"]` exists: a row name the exports map cannot resolve is skipped silently at boot. The tool guard row now belongs to `@ddtcorex/maestro-skills` (`plugins/maestro-guard`).
 
 The store is also published on its own (`@ddtcorex/dsh-maestro-core/store`) and can be vendored into a consumer with `scripts/vendor-store.mjs`, which writes one self-verifying file with a body hash.
 
@@ -34,7 +33,6 @@ Host tools registered with `ctx.tools.register`:
 | `dsh_web_dryboot` | supervisor | Dry-boot on an ephemeral port with an isolated `DSH_HOME` |
 | `dsh_web_gc` | supervisor | Preview, then reap, verified dry-boot orphans |
 | `maestro_session_health` | supervisor | Session-log health scan (re-encode or quarantine) |
-| `maestro_guard_status`, `maestro_guard_stats`, `maestro_full_scan` | guard | Guard state, counters and a full rule scan |
 
 ## Requirements
 
@@ -125,7 +123,7 @@ The CLI has no `logs` command; reports are files under `~/.dsh/.supervisor/repor
 
 ## RPC
 
-`/dsh-maestro-config` is a connection RPC channel (`connection.rpc.handle`, loopback-reachable) serving the `guard`, `guardBlacklist` and `supervisor` domains. `/dsh-maestro-guard` is declared by its row alone and answers through the DSH approval prompt. The supervisor registers no session-health RPC channel: session-health runs as the `maestro_session_health` tool and the safe-restart pre-flight, and the restart tools hand off through the restart-request marker. Session resume is owned upstream by `@deepseek-ai/dsh-session-auto-resume`.
+`/dsh-maestro-config` is a connection RPC channel (`connection.rpc.handle`, loopback-reachable) serving the `supervisor` domain. The supervisor registers no session-health RPC channel: session-health runs as the `maestro_session_health` tool and the safe-restart pre-flight, and the restart tools hand off through the restart-request marker. Session resume is owned upstream by `@deepseek-ai/dsh-session-auto-resume`.
 
 ## Auto-Reload Details (Hybrid)
 
