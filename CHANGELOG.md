@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The tool guard, its rules, journal, DSH row, settings tab, validators and the public-word blacklist scan left this package for the `maestro-guard` plugin in `@ddtcorex/maestro-skills`. The `dsh-maestro-guard` row, the `guard` and `guardBlacklist` RPC domains, the Guard tab and the `@deepseek-ai/dsh-tools` devDependency are removed; `/dsh-maestro-config` serves only `supervisor`. The shell parser used by the self-kill guard stays here as `src/host/shell-parse.ts`.
+- The tool guard, its rules, journal, DSH row, settings tab, validators and the public-word blacklist scan left this package for the `maestro-guard` plugin in `@ddtcorex/maestro-skills`. The `dsh-maestro-guard` row, the `guard` and `guardBlacklist` RPC domains, the Guard tab and the `@deepseek-ai/dsh-tools` devDependency are removed; `/dsh-maestro-config` serves only `supervisor`. The self-kill shell guard and the shell parser it used moved too: they now run in the `maestro-guard` DSH row of `@ddtcorex/maestro-skills`.
 
 ## [0.17.0] - 2026-12-18
 
