@@ -15,12 +15,12 @@ One package, two host rows and one client bundle.
 | Module | Source | Row id | Channel | What it does |
 |---|---|---|---|---|
 | Supervisor | `src/host/*.ts` | `maestro-supervisor` | — | Degraded-log detection, restart-request hand-off, reports, session-log health, auto-reload |
-| Store | `src/host/store/` | — | — | The namespaced `settings.json` every other module reads and writes |
+| Store | `src/host/store/` | — | — | The supervisor's own namespaced `settings.json` (`<DSH_HOME>/dsh-maestro-supervisor/settings.json`) |
 | Config | `src/host/config/` | `maestro-config` | `/dsh-maestro-config` | `maestroConfig` service over the store, backing the Maestro settings card |
 
 The config row `name` is a subpath of this package (`@ddtcorex/dsh-maestro-core/lib/config/index.js`), which is why `exports["./lib/*"]` exists: a row name the exports map cannot resolve is skipped silently at boot. The tool guard row now belongs to `@ddtcorex/maestro-skills` (`plugins/maestro-guard`).
 
-The store is also published on its own (`@ddtcorex/dsh-maestro-core/store`) and can be vendored into a consumer with `scripts/vendor-store.mjs`, which writes one self-verifying file with a body hash.
+The store is internal to this package: each DSH plugin embeds its own copy, and no generator or shared store package is used.
 
 ## Registered tools
 
@@ -108,7 +108,7 @@ node packages/dsh-maestro-core/lib/index.js status
 
 ## Configuration
 
-The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from the `supervisor` domain of the shared store (`<DSH_HOME>/dsh-maestro-config/settings.json`). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume`, so this package has no resume window or resume toggle.
+The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from its own `supervisor` domain (`<DSH_HOME>/dsh-maestro-supervisor/settings.json`). On first load the store migrates that domain from the retired shared file `<DSH_HOME>/dsh-maestro-config/settings.json` (read-only; the old file is never written or deleted) and the new file always wins once it exists. The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume`, so this package has no resume window or resume toggle.
 
 ## CLI
 

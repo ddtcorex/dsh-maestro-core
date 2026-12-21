@@ -22,7 +22,7 @@ describe('failed writes', () => {
     const store = await import('../../src/host/store/index.js')
     store.resetForTests()
     await expect(store.set('d', { v: 1 }, { dshHome: home })).rejects.toThrow('disk says no')
-    const names = readdirSync(join(home, 'dsh-maestro-config'))
+    const names = readdirSync(join(home, 'dsh-maestro-supervisor'))
     expect(names.filter((n) => n.includes('.tmp-'))).toEqual([])
   })
 })

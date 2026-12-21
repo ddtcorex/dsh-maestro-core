@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The store now owns `dsh-maestro-supervisor/settings.json` under `DSH_HOME` (domain `supervisor`) instead of the shared `dsh-maestro-config/settings.json`. On first load the supervisor domain is migrated from the old file, which stays read-only and is never written or deleted; an existing new file always wins, and a read never creates a file. Pinned by `tests/store/migration.spec.ts`.
+- Removed the vendored-store generator (`scripts/vendor-store.mjs`) and the supervisor's legacy flat-key adapter (`src/host/store/legacy.ts`); the store is internal to this package and has no `./store` public contract for other plugins.
+
 ## [0.18.0] - 2026-12-21
 
 ### Changed

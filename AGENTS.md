@@ -63,7 +63,6 @@ Part of the Maestro Harness suite. The supervisor never calls a model. Interrupt
 - `src/client/index.tsx` — the ONE composed client entry: `inject: ['slots','connection']` plus an `apply()` that calls `auto-reload` and `config` in a loop, each in its own `try`/`catch` so one failing surface cannot cost the other its registration.
 - `lib/` — gitignored build output. Generated; do not hand-edit, never commit. `lib/client.js` is the browser bundle, `lib/types/client/` for its d.ts (the only `declarationDir` in the build; host declarations land beside their js).
 - `scripts/build-client.mjs` — esbuild bundle of `src/client/index.tsx` into the `window.__ModuleLoader__.load` wrapper (react and the DSH platform modules stay external).
-- `scripts/vendor-store.mjs` — writes a consumer's embedded store copy (`<dir>/src/host/vendor/store.ts`) as one file with a `sha256` header; also exports `verifyVendored(file, sourceDir?)` for a consumer's drift test.
 - `tsconfig.json` — host: `rootDir src/host → lib`, `module nodenext`. **This contract is load-bearing**: a `rootDir`/`include` that does not emit a flat `lib/index.js` bricks the plugin-tree boot before any code runs.
 - `tsconfig.client.json` — client: `rootDir src/client → .client-build` (typecheck + d.ts), `jsx react-jsx`, `declarationDir lib/types/client`
 - `vitest.config.ts` — `environment: node`; the three client specs opt into jsdom with a `// @vitest-environment jsdom` pragma
@@ -87,10 +86,10 @@ One package, two host rows and one client bundle. The absorbed repositories keep
 
 ### Module: store (`src/host/store/`)
 
-The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
+The supervisor's own namespaced settings document at `<DSH_HOME>/dsh-maestro-supervisor/settings.json`, written atomically (temp file + `rename`, mode 600, temp file removed on failure) under a `wx` lock (0600, owner token, 5s acquire timeout, stolen only after 30s, released only by its owner). The settings directory is created 0700; modes apply at creation and existing paths are never chmod-ed. The load cache is keyed on mtime, inode and size.
 
 - **The store owns no domain knowledge.** It exports `defineDomain`, `definedDomains`, `load`, `get`, `set`, `unset`, `resetForTests` and registers **no** validator at import. A domain owner calls `defineDomain(name, validator)` from its own module. A write to an unregistered domain is accepted as-is, by design.
-- `store/legacy.ts` is the flat-key adapter (`DOMAIN_KEY_MAP`, `RUNTIME_KEYS`, `splitLegacyPatch`, `writeLegacyPatch`, `readFlat`). It is a **consumer** view read by the vendored consumers (`dsh-maestro-remote`), not by core; it imports `get`/`set`/`load` from `./index.js` and is vendored together with it.
+- **First-load migration:** when the supervisor's settings file is absent, the store reads the retired shared file `<DSH_HOME>/dsh-maestro-config/settings.json` read-only and copies only the `supervisor` domain (a non-null plain object). The old file is never written or deleted; a missing or unparseable old file starts empty and never throws; an existing new file always wins. A read never creates a file; the next `set()` writes the new file with the migrated domain merged under the patch. Pinned by `tests/store/migration.spec.ts`.
 - **There is no cross-copy change notification.** A write is visible to another copy (or process) on its next load; `resetForTests()` drops the memoized document.
 - The store's thrown messages still carry the `config-lib:` prefix. That is the name of a retired package, kept on purpose: consumers match on the text, and renaming a prefix that shipped is a breaking change, not a cleanup.
 
@@ -98,17 +97,9 @@ The namespaced settings document at `<DSH_HOME>/dsh-maestro-config/settings.json
 
 `maestroConfig` over the store, and the `Maestro` settings card client section (`id: maestro`, `order: 26`, Supervisor tab). It calls only `/dsh-maestro-config`. The `/dsh-maestro-config` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
 
-### Vendoring the store into another package
-
-```bash
-node scripts/vendor-store.mjs <consumer-package-dir>   # writes src/host/vendor/store.ts
-```
-
-The consumer's import becomes `./vendor/store.js` and its dependency on a published settings library goes away. A drift test calls `verifyVendored(file, <core>/src/host/store)`: the header hash catches a hand edit, the source comparison catches a copy generated from an older core store.
-
 ## Configuration
 
-The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from the `supervisor` domain of the shared store (`<DSH_HOME>/dsh-maestro-config/settings.json`). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Session resume keys are not read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries old keys loads without a boot error.
+The standalone daemon reads `intervalMs`, `degradedThreshold` and `bootGraceMs` from its own `supervisor` domain (`<DSH_HOME>/dsh-maestro-supervisor/settings.json`), migrated on first load from the retired shared file (read-only, never written or deleted). The Settings card writes `intervalMs`; the daemon reads it at start, so a change applies after a daemon restart. Default interval 5000 ms. Session resume keys are not read here: interrupted sessions are resumed by `@deepseek-ai/dsh-session-auto-resume` in the `web` profile, and a settings file that still carries old keys loads without a boot error.
 
 `notifier` uses `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the environment or the systemd unit. The import is loose and never blocks a restart.
 
