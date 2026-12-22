@@ -92,16 +92,13 @@ Do not claim verified/done/clean without having actually run the checks — be r
 
 This package is public (`"private": false`). Never set `"private": true` in `package.json`. Publishing uses `pnpm publish --access public`.
 
-## Public Word Blacklist
+## Public Word Boundary
 
-This repo is public — never put private project/client names or host paths into source, tests, docs, or commit messages. The single source for blacklisted words is at the meta root `docs/PUBLIC_WORD_BLACKLIST.md` (not copied into this repo — that would publish the private names). Before pushing a public PR, run from the meta root:
+This repo is public — never put private project or client names, host paths, personal domains or secret values into source, tests, docs, examples or commit messages; anything pushed ships forever on npm and GitHub.
 
-```bash
-node scripts/check-public-blacklist.mjs        # must be ✅ 0 hits
-node scripts/check-public-blacklist.mjs --suggest  # review new suspects
-```
-
-Replace any hit with the placeholder from that doc (`example-project`, `<workspace-root>/...`, `example.test`).
+- Use placeholders such as `example-project`, `acme-shop`, `<workspace-root>/...`, `~/` and `example.test`.
+- Keep credentials out of the tree: no `.env`, token files, private keys or customer data.
+- Check your staged changes before committing. If the public-word scan reports a hit, replace the word with its placeholder and commit again.
 
 ## Code of Conduct
 
