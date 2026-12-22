@@ -160,7 +160,7 @@ for readiness.
 |---------|-------|-----|
 | `Cannot find package '.../dsh-maestro-supervisor/index.js'` | `pnpm build` not run or `lib/` stale | `pnpm --dir packages/dsh-maestro-supervisor build && pnpm --dir ~/.dsh/profiles/web install` |
 | `exports no "./client" bundle` / `client bundle not found` | Missing `lib/client.js` or `exports["./client"]` | `pnpm build` (runs `tsc` + `tsc -p tsconfig.client.json` + `node scripts/build-client.mjs`), check `package.json` `exports` and `dsh.client`, `test -f lib/client.js`, `curl .../client.js` |
-| `EADDRINUSE` on a fixed port of `dsh web` | A previous `dsh web` still holds `:3082` (the proxies on `:3080`/`:3081` were removed on 2026-12-22); `:3000` is unbound | `ss -tlnp | grep -E ':3082\b'` → pid, hand the restart to the human or `dsh_web_restart`; never kill a live session's process yourself, and never `pkill -f "dsh web"`, it kills the invoking shell. |
+| `EADDRINUSE` on a fixed port of `dsh web` | A previous `dsh web` still holds `:3082`; `:3000` is unbound | `ss -tlnp | grep -E ':3082\b'` → pid, hand the restart to the human or `dsh_web_restart`; never kill a live session's process yourself, and never `pkill -f "dsh web"`, it kills the invoking shell. |
 | `uses .jsonl but backend is zstd` | Hand-written `session.jsonl` while backend is `zstd` | Use `zstd -c plain.jsonl > session.jsonl.zstd` or `JsonlSessionPersistence` API. Never hand-write opposite encoding — `listArtifacts` checks every project dir on boot and one stray file blocks all of `dsh web`. |
 | `first frame is not exactly one header line` | zstd without `type: session` header | Use `toHeaderLine` + `compressZstdFrame(header)` + `compressZstdFrame(body)` as in `encodeMaterialization`. |
 | Page does not reload after restart | `lib/client.js` not served or browser cache | `curl .../client.js | grep -c "window.location.reload"` → 2, hard refresh `Ctrl+Shift+R`, check `window.__ModuleLoader__` in console. Client polls `HEAD /manifest.webmanifest` 1s on `offline`/`WS close`. |
@@ -168,7 +168,7 @@ for readiness.
 ## Known Issues
 
 - **Manual `session.jsonl` vs `zstd`:** One stray opposite-encoding file under `~/.dsh/sessions/` blocks the entire `workspace` `listArtifacts` on every boot (`encodingMismatch`). See Troubleshooting.
-- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access; the Maestro proxies on `:3080` and `:3081` were removed on 2026-12-22); `:3000` is unbound. Inspect with `ss -tlnp`; never `pkill -f "dsh web"`.
+- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access); `:3000` is unbound. Inspect with `ss -tlnp`; never `pkill -f "dsh web"`.
 - **Client bundling:** `lib/client.js` must be `window.__ModuleLoader__.load` wrapper via `scripts/build-client.mjs`, not bare `export`. Add new client files under `src/client/` and ensure `tsconfig.client.json` includes them, then `pnpm build`.
 
 ## Development

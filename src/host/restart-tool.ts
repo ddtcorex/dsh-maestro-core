@@ -53,12 +53,12 @@ export function copyProfileForDryBoot(srcDir: string, destDir: string): void {
 
 /**
  * A dry-boot orphan candidate: a `dsh web` process rooted at a temp DSH_HOME
- * with an ephemeral-port listener. Ports 3080/3081/3082 are the live tree and
- * can never be candidates.
+ * with an ephemeral-port listener. Port 3082 is the live tree and can never be
+ * a candidate.
  */
 export interface DryBootCandidate { pid: number; port: number; dshHome: string }
 
-const LIVE_PORTS = new Set([3080, 3081, 3082])
+const LIVE_PORTS = new Set([3082])
 
 /**
  * The disposable dry-boot shape this package spawns: `dryBootVerify()` below
@@ -191,7 +191,7 @@ export async function dryBootVerify(opts: { timeoutMs?: number } = {}): Promise<
 /**
  * Classify a failed dry-boot's log tail into a precise one-line detail. The
  * most common operator-actionable failure is an EADDRINUSE — the candidate
- * collided with the live dsh web tree on :3080-3082 or with another process
+ * collided with the live dsh web tree on :3082 or with another process
  * on the ephemeral 9000-9999 port — so name the colliding port instead of
  * reporting a generic boot failure. Plugin-tree load errors keep their stable
  * codes (the caller's refused message reads `dry-boot failed — restart

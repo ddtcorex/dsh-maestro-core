@@ -95,7 +95,7 @@ The supervisor's own namespaced settings document at `<DSH_HOME>/dsh-maestro-sup
 
 ### Module: config (`src/host/config/`)
 
-`maestroConfig` over the store, and the `Maestro Supervisor` settings section (`id: maestro-supervisor`, `order: 26`, label `Maestro Supervisor`, no tab bar). It calls only `/dsh-maestro-supervisor`. The `/dsh-maestro-supervisor` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review. The guard, blacklist, tunnel, GitLab, review and notifier tabs moved to their owning plugins; the card helpers that had no owner left in core (PIN TTL presets, GitLab webhook secret) are parked in the workspace at `docs/plans/2026-10-05-cross-repo-regroup-wave-1-ports/` for the wave-2 port.
+`maestroConfig` over the store, and the `Maestro Supervisor` settings section (`id: maestro-supervisor`, `order: 26`, label `Maestro Supervisor`, no tab bar). It calls only `/dsh-maestro-supervisor`. The `/dsh-maestro-supervisor` channel serves ONLY the domain `supervisor` (`RPC_DOMAINS`) on all four endpoints, `list` included; other domains hold other plugins' secrets and are refused. Do not widen the list without an owner-side review.
 
 ## Configuration
 
@@ -281,7 +281,7 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 - **Session log names are generation-numbered, never enumerate them.** The harness writes the log as `session.jsonl[.zstd]` (generation 0) or `session.v<N>.jsonl[.zstd]`, chosen by `generationLogFilename(version, compression)` with an unbounded `N`. A literal list of names goes blind the moment the harness bumps the generation. `resolveSessionLogPath()` in `src/host/session-log-file.ts` parses the generation and picks the newest; `session-health.ts` and `session-turns.ts` resolve through it. When adding a caller, resolve, do not list.
 - **Manual `session.jsonl` vs `zstd`:** Hand-writing `session.jsonl` when the backend is `zstd` crashes the entire `dsh web` at `workspace` init (`encodingMismatch`). Always use the backend's `zstd` path and header (`type: session`) or the `dsh` CLI to create sessions. The workspace `listArtifacts` checks every project dir for opposite-encoding files on every boot — one stray file blocks all of `dsh web`.
-- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access; the Maestro proxies on `:3080` and `:3081` were removed on 2026-12-22); `:3000` is unbound. Inspect owners with `ss -tlnp`, and never kill the process serving a live session. `pkill -f "dsh web"` matches the invoking shell itself, so never use it.
+- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access); `:3000` is unbound. Inspect owners with `ss -tlnp`, and never kill the process serving a live session. `pkill -f "dsh web"` matches the invoking shell itself, so never use it.
 - **Client `lib/client.js` must be `window.__ModuleLoader__.load`:** Plain `export function apply` from `tsc` is not enough; `scripts/build-client.mjs` wraps `.client-build` into the loader shape. If you add a new client file, add it under `src/client/` and ensure `tsconfig.client.json` includes it, then `pnpm build` (which runs the wrapper).
 
 ## See Also
