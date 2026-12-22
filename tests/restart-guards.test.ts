@@ -140,28 +140,24 @@ describe('restart-dsh-web.sh pre-flight', () => {
   })
 })
 
-describe('restart-dsh-web.sh port topology (local-pin-gate)', () => {
+describe('restart-dsh-web.sh port topology (native remote access)', () => {
   const script = readFileSync(restartScriptPath, 'utf8')
 
-  it('detects the dsh-web process on 3080/3081/3082 and never on the retired :3000', () => {
-    expect(script).toContain("':(3080|3081|3082)(")
-    expect(script).not.toMatch(/\b3000\b/)
+  it('detects the dsh-web process on 3082 and never on the retired proxy ports or :3000', () => {
+    expect(script).toContain("':3082(")
+    expect(script).not.toMatch(/\b(3080|3081|3000)\b/)
   })
 
-  it('checks all topology ports are free before the fresh boot', () => {
+  it('checks the topology port is free before the fresh boot', () => {
     const loop = /for port in [^\n]+/m.exec(script)?.[0] ?? ''
     expect(loop).not.toContain('3000')
-    expect(loop).toContain('3080')
-    expect(loop).toContain('3081')
+    expect(loop).not.toContain('3080')
+    expect(loop).not.toContain('3081')
     expect(loop).toContain('3082')
   })
 
-  it('accepts the PIN-proxy / raw-webserver health surfaces (200/401/303)', () => {
-    // :3080 is the maestro PIN proxy (303 -> login flow, 200 when authed)
-    // :3082 is the raw webserver under the local-pin-gate topology.
-    expect(script).toMatch(/code_3080=.*3080/)
-    expect(script).toMatch(/code_3082=.*3082/)
-    expect(script).toMatch(/"\$code_3080" == 200 \|\| "\$code_3080" == 401 \|\| "\$code_3080" == 303/)
+  it('accepts the raw-webserver health surface (200/401)', () => {
+    expect(script).toMatch(/code_3082=.*3082\/manifest\.webmanifest/)
     expect(script).toMatch(/"\$code_3082" == 200 \|\| "\$code_3082" == 401/)
   })
 })

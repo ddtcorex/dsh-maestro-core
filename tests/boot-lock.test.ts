@@ -106,6 +106,8 @@ describe('default port probe', () => {
     try {
       expect(await waitForPort({ waitTimeoutMs: 0 })).toBe(true)
     } finally { vi.unstubAllGlobals() }
-    expect(new URL(String((fetchSpy.mock.calls[0] as unknown[])[0])).pathname).toBe('/manifest.webmanifest')
+    const url = new URL(String((fetchSpy.mock.calls[0] as unknown[])[0]))
+    expect(url.pathname).toBe('/manifest.webmanifest')
+    expect(url.port).toBe('3082')
   })
 })

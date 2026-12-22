@@ -8,7 +8,7 @@ This repository is **dsh-maestro-supervisor**: the DSH Web resilience supervisor
 
 Supervisor for DSH Web resilience — three cooperating layers:
 
-1. **Standalone daemon** (`dsh-web-supervisor` binary, systemd `dsh-web-supervisor.service`): runs **outside** the `pnpm → sh → node` tree so it survives tree crashes. Polls `:3080` every 5000 ms by default, detects degraded logs, handles `dsh_web_restart` request hand-offs, writes `report-<ts>.md`, and optionally notifies via Telegram. Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
+1. **Standalone daemon** (`dsh-web-supervisor` binary, systemd `dsh-web-supervisor.service`): runs **outside** the `pnpm → sh → node` tree so it survives tree crashes. Polls `:3082` every 5000 ms by default, detects degraded logs, handles `dsh_web_restart` request hand-offs, writes `report-<ts>.md`, and optionally notifies via Telegram. Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
 2. **In-tree host plugin** (`src/host/plugin.ts`, `src/host/session-health.ts`, `src/host/restart-tool.ts`): runs **inside** `dsh web` to register the session-health, restart and dry-boot tools, own the settings store. The self-kill shell guard moved to the `maestro-guard` DSH row (`@ddtcorex/maestro-skills`). It does not resume sessions; the `web` profile mounts `@deepseek-ai/dsh-session-auto-resume` for that.
 3. **In-tree client plugin** (`src/client/auto-reload.ts`): runs **in the browser**. Hybrid auto-reload polls `HEAD /manifest.webmanifest` when the server is down (offline/WebSocket close) and reloads as soon as `200`. Host health polling is the secondary half. Survives `dsh web` restarts without manual `F5`.
 
@@ -181,16 +181,16 @@ node packages/dsh-maestro-supervisor/lib/index.js boot-guard acquire|release --p
 ### 4. Verify after install
 
 ```sh
-# 1. DSH Web is up (the PWA manifest answers through the proxy without a PIN)
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/manifest.webmanifest  # 200; a cookie-less GET / mints a device credential
-ss -tlnp | grep 3080  # MainThread pid
+# 1. DSH Web is up (the PWA manifest is an anonymous static asset on the webserver)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3082/manifest.webmanifest  # 200; a cookie-less GET / returns 401
+ss -tlnp | grep 3082  # MainThread pid
 
 # 2. The session-health scan runs (the safe-restart pre-flight prints it)
 skills/dsh-safe-restart/scripts/restart-dsh-web.sh --confirm   # ... [session-health] fixed=0 quarantined=0 remaining=0
 ```
 
 The channels are connection RPC: the client reaches them over the DSH WebSocket, so a plain
-HTTP `POST` to a channel path is no probe (`401` on `:3080`, `404` on `:3082`). Prove the host
+HTTP `POST` to a channel path is no probe (`401` without a session, `404` for an unknown path). Prove the host
 layer through the pre-flight line above, or by calling a maestro tool in a session.
 
 ## Development
@@ -262,7 +262,7 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 - `pnpm verify` + `pnpm test` green before any success claim (a suite needing `DSH_INTEGRATION=1` stays skipped by default). `test -f lib/index.js && test -f lib/client.js` after build.
 - For daemon changes, manual ephemeral check: `DSH_HOME=$(mktemp -d) "$DSH_BIN" web --port 0` + corrupt `settings.json` → assert report + restart within 10s.
-- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm `maestro_session_health` registers in a session; `/dsh-maestro-supervisor` is connection RPC over the DSH WebSocket, so an HTTP `POST` to it proves nothing. The safe-restart script's generation-aware dangling-turn check (`countDanglingTurns`) and its `:3080/manifest.webmanifest` probe are covered by `tests/session-turns.test.ts` and the script checks. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /manifest.webmanifest` polling reloads the page without `F5`.
+- For plugin changes, live check the session-health scan (the safe-restart pre-flight line `[session-health] ...`) and confirm `maestro_session_health` registers in a session; `/dsh-maestro-supervisor` is connection RPC over the DSH WebSocket, so an HTTP `POST` to it proves nothing. The safe-restart script's generation-aware dangling-turn check (`countDanglingTurns`) and its `:3082/manifest.webmanifest` probe are covered by `tests/session-turns.test.ts` and the script checks. For the client bundle, run the artifact + served-bytes check from Setup ("Verify the link"), which resolves the combined `plugins/??` URL from the boot payload: the marker counts 2 on both the built file and the served bytes, and after `kill` + restart, `fetch HEAD /manifest.webmanifest` polling reloads the page without `F5`.
 - `"$DSH_BIN" web --port 0` dry-boot must pass before adding to a live profile (see Conventions).
 
 ## Troubleshooting
@@ -281,7 +281,7 @@ Host `tsc` outputs `lib/*.js` (flat, `rootDir src/host`). Client `tsc` outputs `
 
 - **Session log names are generation-numbered, never enumerate them.** The harness writes the log as `session.jsonl[.zstd]` (generation 0) or `session.v<N>.jsonl[.zstd]`, chosen by `generationLogFilename(version, compression)` with an unbounded `N`. A literal list of names goes blind the moment the harness bumps the generation. `resolveSessionLogPath()` in `src/host/session-log-file.ts` parses the generation and picks the newest; `session-health.ts` and `session-turns.ts` resolve through it. When adding a caller, resolve, do not list.
 - **Manual `session.jsonl` vs `zstd`:** Hand-writing `session.jsonl` when the backend is `zstd` crashes the entire `dsh web` at `workspace` init (`encodingMismatch`). Always use the backend's `zstd` path and header (`type: session`) or the `dsh` CLI to create sessions. The workspace `listArtifacts` checks every project dir for opposite-encoding files on every boot — one stray file blocks all of `dsh web`.
-- **Port map:** `:3080` is the LAN proxy (PIN login), `:3081` the public proxy, `:3082` the raw `dsh web` webserver; `:3000` is unbound. Inspect owners with `ss -tlnp`, and never kill the process serving a live session. `pkill -f "dsh web"` matches the invoking shell itself, so never use it.
+- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access; the Maestro proxies on `:3080` and `:3081` were removed on 2026-12-22); `:3000` is unbound. Inspect owners with `ss -tlnp`, and never kill the process serving a live session. `pkill -f "dsh web"` matches the invoking shell itself, so never use it.
 - **Client `lib/client.js` must be `window.__ModuleLoader__.load`:** Plain `export function apply` from `tsc` is not enough; `scripts/build-client.mjs` wraps `.client-build` into the loader shape. If you add a new client file, add it under `src/client/` and ensure `tsconfig.client.json` includes it, then `pnpm build` (which runs the wrapper).
 
 ## See Also
