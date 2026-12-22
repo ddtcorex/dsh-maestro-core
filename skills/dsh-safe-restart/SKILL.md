@@ -9,9 +9,8 @@ compatibility: dsh
 ## Purpose
 
 One `dsh web` process owns the whole Web surface: the webserver on
-`127.0.0.1:3082`, authenticated by DSH 0.3.x native remote access (the
-Maestro PIN proxies on `:3080` and `:3081` were removed on 2026-12-22; port
-3000 is deprecated/unbound). The named cloudflared tunnel points straight at
+`127.0.0.1:3082`, authenticated by DSH 0.3.x native remote access; port
+3000 is unbound. The named cloudflared tunnel points straight at
 3082. A host restart drops the live
 socket and the in-flight turn, although sessions rehydrate from the
 append-only log when the browser reconnects. Treat a restart as disruptive:
@@ -60,8 +59,8 @@ validate first and get explicit user consent before a real swap.
    start, and it is the process that judges the new boot. A daemon older than
    the newest build still applies the OLD rollback rules — on 2026-09-13 that
    is exactly what rolled `dsh web` back in a loop every ~90s
-   (`rollback — degraded: This operation was aborted`) while `:3080` answered
-   in 1.4ms. Compare the daemon's start with the newest build:
+   (`rollback — degraded: This operation was aborted`) while the then-live web
+   port answered in 1.4ms. Compare the daemon's start with the newest build:
    `ps -o lstart= -p "$(pgrep -f 'lib/bin.js daemon')"` against
    `stat -c '%y' <package>/lib/*.js`; a build newer than the daemon's start
    means the daemon is **stale** and must be reloaded BEFORE the swap.
@@ -173,7 +172,7 @@ turn instead of five.
 Do not read the top of an old append-only log as liveness evidence. Instead:
 
 1. Confirm exactly one healthy process owns the listener 127.0.0.1:3082 with
-   `ss -tlnp` (ports 3080/3081 and 3000 are no longer bound).
+   `ss -tlnp` (only `:3082` answers; `:3000` is unbound).
 2. Confirm the webserver answers on 127.0.0.1:3082:
    `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3082/manifest.webmanifest`
    returns 200, and a bare `http://127.0.0.1:3082/` returns 401 (the native

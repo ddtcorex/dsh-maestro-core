@@ -362,7 +362,7 @@ describe('dsh_web_gc', () => {
           { pid: 102, cmd: 'node --import tsx/esm apps/cli/src/bin.ts web', env: 'DSH_HOME=/tmp/dsh-dryboot-y' },
           { pid: 103, cmd: 'node --import tsx/esm apps/cli/src/bin.ts web', env: 'DSH_HOME=/home/u/.dsh' },
         ],
-        ssPortsOf: (pid: number) => (pid === 102 ? [3080] : pid === 103 ? [9418] : [3082]),
+        ssPortsOf: (pid: number) => (pid === 102 ? [3082] : pid === 103 ? [9418] : [3082]),
         selfPid: 1,
       },
       killPid,

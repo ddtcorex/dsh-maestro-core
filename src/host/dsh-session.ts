@@ -6,8 +6,8 @@ export interface LaunchTarget { port: number; token: string }
 
 /**
  * Parse the newest `dsh web: http://127.0.0.1:<port>/?token=<tok>` boot line
- * from the dsh web log. The launch token and the raw-webserver port (which is
- * 3082 on the local-pin-gate topology, 3080 before it) both live there.
+ * from the dsh web log. The launch token and the webserver port (3082 on the
+ * harness machines) both live there.
  */
 export function parseLaunchTarget(logContent: string): LaunchTarget | undefined {
   const matches = [...logContent.matchAll(/dsh web: http:\/\/127\.0\.0\.1:(\d+)\/\?token=([A-Za-z0-9._-]+)/g)]
