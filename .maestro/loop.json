@@ -1,7 +1,0 @@
-{
-  "checks": [
-    "pnpm verify",
-    "pnpm test",
-    "pnpm build"
-  ]
-}
