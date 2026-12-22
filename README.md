@@ -4,7 +4,7 @@ Supervisor for DSH Web resilience, together with the settings store and the Supe
 
 Runs **outside** the `pnpm → sh → node` tree (systemd daemon) to survive tree crashes, plus **inside** `dsh web` as a host+client Cordis plugin for session-log health, restart tools and browser auto-reload. Systemd owns crash restarts; session auto-resume comes from `@deepseek-ai/dsh-session-auto-resume`.
 
-- **Daemon:** Polls `:3080` every 5000 ms by default, detects degraded logs, hands off `dsh_web_restart` requests, writes `report-<ts>.md` (health + `git diff` + log tail), and notifies via Telegram (loose, never blocks). Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
+- **Daemon:** Polls `:3082` every 5000 ms by default, detects degraded logs, hands off `dsh_web_restart` requests, writes `report-<ts>.md` (health + `git diff` + log tail), and notifies via Telegram (loose, never blocks). Systemd `Restart=always` owns crash restarts; the daemon does not restart a down host.
 - **Host plugin:** Session-log health tool, restart and dry-boot tools and the settings store.
 - **Client plugin:** Hybrid auto-reload — `fetch HEAD /manifest.webmanifest` polling 1s on `offline`/`WebSocket close`/`visibilitychange` → `200` → `location.reload()`. Served as a `window.__ModuleLoader__.load` bundle registered through `dsh.client` and fetched from the per-boot combined URL `plugins/??@ddtcorex/dsh-maestro-supervisor/client.js&rev=<hash>` that the root HTML boot payload lists.
 
@@ -144,14 +144,14 @@ grep -o 'window.location.reload' packages/dsh-maestro-supervisor/lib/client.js |
 # /plugins/@ddtcorex/dsh-maestro-supervisor/client.js is NOT served any more and answers 404.
 
 # Live
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3080/manifest.webmanifest  # 200; a cookie-less GET / mints a device credential
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3082/manifest.webmanifest  # 200; a cookie-less GET / returns 401
 ```
 
 Session-health is a maestro tool and the safe-restart pre-flight, not an RPC channel.
 The safe-restart pre-flight prints the scan result
 (`[session-health] fixed=0 quarantined=0 remaining=0`), counts dangling open turns
 through the generation-aware `session-turns` helper (newest log generation per session,
-`.zstd` decoded with `node:zlib`, 5-minute window), and probes `:3080/manifest.webmanifest`
+`.zstd` decoded with `node:zlib`, 5-minute window), and probes `:3082/manifest.webmanifest`
 for readiness.
 
 ## Troubleshooting
@@ -160,7 +160,7 @@ for readiness.
 |---------|-------|-----|
 | `Cannot find package '.../dsh-maestro-supervisor/index.js'` | `pnpm build` not run or `lib/` stale | `pnpm --dir packages/dsh-maestro-supervisor build && pnpm --dir ~/.dsh/profiles/web install` |
 | `exports no "./client" bundle` / `client bundle not found` | Missing `lib/client.js` or `exports["./client"]` | `pnpm build` (runs `tsc` + `tsc -p tsconfig.client.json` + `node scripts/build-client.mjs`), check `package.json` `exports` and `dsh.client`, `test -f lib/client.js`, `curl .../client.js` |
-| `EADDRINUSE` on a fixed port of `dsh web` | A previous `dsh web` still holds the listener tree: `:3080` (LAN proxy), `:3081` (public proxy), `:3082` (raw webserver); `:3000` is unbound | `ss -tlnp | grep -E ':308[012]'` → pid, hand the restart to the human or `dsh_web_restart`; never kill a live session's process yourself, and never `pkill -f "dsh web"`, it kills the invoking shell. |
+| `EADDRINUSE` on a fixed port of `dsh web` | A previous `dsh web` still holds `:3082` (the proxies on `:3080`/`:3081` were removed on 2026-12-22); `:3000` is unbound | `ss -tlnp | grep -E ':3082\b'` → pid, hand the restart to the human or `dsh_web_restart`; never kill a live session's process yourself, and never `pkill -f "dsh web"`, it kills the invoking shell. |
 | `uses .jsonl but backend is zstd` | Hand-written `session.jsonl` while backend is `zstd` | Use `zstd -c plain.jsonl > session.jsonl.zstd` or `JsonlSessionPersistence` API. Never hand-write opposite encoding — `listArtifacts` checks every project dir on boot and one stray file blocks all of `dsh web`. |
 | `first frame is not exactly one header line` | zstd without `type: session` header | Use `toHeaderLine` + `compressZstdFrame(header)` + `compressZstdFrame(body)` as in `encodeMaterialization`. |
 | Page does not reload after restart | `lib/client.js` not served or browser cache | `curl .../client.js | grep -c "window.location.reload"` → 2, hard refresh `Ctrl+Shift+R`, check `window.__ModuleLoader__` in console. Client polls `HEAD /manifest.webmanifest` 1s on `offline`/`WS close`. |
@@ -168,7 +168,7 @@ for readiness.
 ## Known Issues
 
 - **Manual `session.jsonl` vs `zstd`:** One stray opposite-encoding file under `~/.dsh/sessions/` blocks the entire `workspace` `listArtifacts` on every boot (`encodingMismatch`). See Troubleshooting.
-- **Port map:** `:3080` is the LAN proxy (PIN login), `:3081` the public proxy, `:3082` the raw `dsh web` webserver; `:3000` is unbound. Inspect with `ss -tlnp`; never `pkill -f "dsh web"`.
+- **Port map:** `:3082` is the `dsh web` webserver (DSH native remote access; the Maestro proxies on `:3080` and `:3081` were removed on 2026-12-22); `:3000` is unbound. Inspect with `ss -tlnp`; never `pkill -f "dsh web"`.
 - **Client bundling:** `lib/client.js` must be `window.__ModuleLoader__.load` wrapper via `scripts/build-client.mjs`, not bare `export`. Add new client files under `src/client/` and ensure `tsconfig.client.json` includes them, then `pnpm build`.
 
 ## Development

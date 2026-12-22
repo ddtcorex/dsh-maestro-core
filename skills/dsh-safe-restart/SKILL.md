@@ -8,11 +8,11 @@ compatibility: dsh
 
 ## Purpose
 
-One `dsh web` process owns the whole Web surface: the raw webserver on
-`127.0.0.1:3082` (launch-token fence) plus the two Maestro proxies created by
-`dsh-maestro-remote` — the LAN PIN gate on `:3080` (canonical local/LAN URL)
-and the public tunnel proxy on `:3081` — and the `/hooks/gitlab-mr*` webhook
-intake (port 3000 is deprecated/unbound). A host restart drops the live
+One `dsh web` process owns the whole Web surface: the webserver on
+`127.0.0.1:3082`, authenticated by DSH 0.3.x native remote access (the
+Maestro PIN proxies on `:3080` and `:3081` were removed on 2026-12-22; port
+3000 is deprecated/unbound). The named cloudflared tunnel points straight at
+3082. A host restart drops the live
 socket and the in-flight turn, although sessions rehydrate from the
 append-only log when the browser reconnects. Treat a restart as disruptive:
 validate first and get explicit user consent before a real swap.
@@ -172,10 +172,12 @@ turn instead of five.
 
 Do not read the top of an old append-only log as liveness evidence. Instead:
 
-1. Confirm exactly one healthy process owns the listener tree 3080/3081 +
-   127.0.0.1:3082 with `ss -tlnp` (port 3000 is no longer bound).
-2. Confirm HTTP 200 from port 3080 (the Maestro PIN login page is 200; the
-   app itself loads after the PIN).
+1. Confirm exactly one healthy process owns the listener 127.0.0.1:3082 with
+   `ss -tlnp` (ports 3080/3081 and 3000 are no longer bound).
+2. Confirm the webserver answers on 127.0.0.1:3082:
+   `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3082/manifest.webmanifest`
+   returns 200, and a bare `http://127.0.0.1:3082/` returns 401 (the native
+   sign-in fence).
 3. Check served bytes contain the **new**, unique marker; or make a fresh
    browser/Playwright probe for the changed UI. Shared third-party markers are
    not sufficient proof.

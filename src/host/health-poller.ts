@@ -32,10 +32,10 @@ export function getActiveEnterMs(): number | undefined {
   return undefined
 }
 
-// Not '/': the proxy answers a cookie-less index request with a launch-token exchange, and
-// DSH 0.3 persists a device credential per exchange, so an index probe floods the store.
-// The PWA manifest crosses the same proxy to dsh web and needs no PIN.
-export const HEALTH_PROBE_URL = 'http://127.0.0.1:3080/manifest.webmanifest'
+// Not '/': a cookie-less index request starts a token exchange, and DSH 0.3 persists
+// a device credential per exchange, so an index probe floods the store. The PWA
+// manifest is an anonymous static asset on the dsh web webserver.
+export const HEALTH_PROBE_URL = 'http://127.0.0.1:3082/manifest.webmanifest'
 
 export interface PollHealthOpts {
   fetch?: () => Promise<{ status: number; text: () => Promise<string> }>
@@ -391,11 +391,12 @@ function defaultFetch(url: string, timeoutMs: number): () => Promise<{ status: n
 }
 
 async function defaultPsAlive(): Promise<boolean> {
-  // Check if any listener on 3080 exists via ss — fallback to true if ss unavailable
+  // Check that the probed port has a listener via ss — fallback to true if ss is unavailable.
+  const port = new URL(HEALTH_PROBE_URL).port
   try {
     const { execSync } = await import('node:child_process')
     const out = execSync('ss -tln 2>/dev/null || true', { encoding: 'utf-8' })
-    return out.includes(':3080')
+    return out.includes(`:${port}`)
   } catch {
     return true
   }

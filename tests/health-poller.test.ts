@@ -366,9 +366,9 @@ describe('log scan scoping (2026-09-13 incident log shape)', () => {
   })
 })
 
-// The proxy answers a cookie-less GET / with a launch-token exchange, and DSH 0.3
-// persists one device credential per exchange, so an index probe every few seconds
-// grows the DSH credentials store until the host stalls (2026-12-15).
+// The webserver answers a cookie-less GET / with the sign-in page, and DSH 0.3
+// persists one device credential per token exchange, so an index probe every few
+// seconds grows the DSH credentials store until the host stalls (2026-12-15).
 describe('default health probe target', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
@@ -376,6 +376,8 @@ describe('default health probe target', () => {
     const fetchSpy = vi.fn(async () => new Response('', { status: 200 }))
     vi.stubGlobal('fetch', fetchSpy)
     await pollHealth({ timeoutMs: 1000, bootGraceMs: 1, activeEnterAtMs: 0, psAlive: async () => true, logTail: async () => '' })
-    expect(new URL(String((fetchSpy.mock.calls[0] as unknown[])[0])).pathname).toBe('/manifest.webmanifest')
+    const url = new URL(String((fetchSpy.mock.calls[0] as unknown[])[0]))
+    expect(url.pathname).toBe('/manifest.webmanifest')
+    expect(url.port).toBe('3082')
   })
 })
